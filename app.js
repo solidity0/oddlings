@@ -132,7 +132,7 @@
       piece: piece.name, pieceId: piece.id || '', traits: JSON.stringify(piece.traits || {}),
       page: location.href.split('#')[0]
     };
-    const btn = $('#submit'); btn.disabled = true; btn.textContent = 'Sending…';
+    const btn = $('#submit'); btn.dataset.label = btn.dataset.label || btn.textContent; btn.disabled = true; btn.textContent = 'Sending…';
     try {
       // text/plain keeps this a "simple" request, so Google Apps Script answers without a CORS preflight
       const res = await fetch(cfg.sheetEndpoint, { method: 'POST', body: JSON.stringify(data) });
@@ -145,7 +145,7 @@
     } catch (err) {
       status.className = 'status bad';
       status.textContent = err.message === 'Failed to fetch' ? 'Network problem, try again.' : err.message;
-    } finally { btn.disabled = false; btn.textContent = 'Submit application'; }
+    } finally { btn.disabled = false; btn.textContent = btn.dataset.label; }
   });
 
   window.WL = { cfg, done, toast, svgUrl, pretty, rnd, el, stage: $('#stage'), hint: $('#play-hint'), onReplay: null };
