@@ -73,3 +73,4 @@ input.bad,textarea.bad{border-color:#ff5a5a}
 .hero{position:relative;isolation:isolate}
 .hero-art:empty{display:none}
 body{overflow-x:clip}
+[hidden]{display:none!important}

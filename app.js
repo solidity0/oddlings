@@ -46,6 +46,7 @@
       list.appendChild(li);
     });
     $('#pass').hidden = false;
+    $('#apply').hidden = false; // the form only appears once the game is passed
     $('#apply').classList.remove('locked');
     $('.pass-art').classList.remove('pop'); void $('.pass-art').offsetWidth; $('.pass-art').classList.add('pop');
     setTimeout(() => $('#pass').scrollIntoView({ behavior: 'smooth', block: 'start' }), 350);
