@@ -1,0 +1,47 @@
+/* ODDLINGS: a hand-inked zine. Cream paper, marker type, wobbly borders, stickers everywhere. */
+@import url('https://fonts.googleapis.com/css2?family=Permanent+Marker&family=Patrick+Hand&display=swap');
+:root{--accent:#ff2fb9;--accent-2:#ffb800;--ink:#1d1424;--paper:#fff6e6}
+body{background:var(--paper);color:var(--ink);font:19px/1.45 'Patrick Hand',cursive;
+  background-image:radial-gradient(#1d142414 1.2px,transparent 1.4px);background-size:22px 22px}
+a{color:var(--accent)}
+.top{background:var(--paper);border-bottom:3px solid var(--ink)}
+.brand{font:400 26px/1 'Permanent Marker',cursive;color:var(--ink);letter-spacing:0;text-transform:none}
+.social a{font:400 16px/1 'Patrick Hand',cursive;color:var(--ink);border:2px solid var(--ink);border-radius:255px 15px 225px 15px/15px 225px 15px 255px}
+main{max-width:1000px}
+.hero{text-align:center;position:relative;padding-bottom:10px}
+.eyebrow{font:400 15px/1 'Permanent Marker',cursive;background:var(--accent-2);color:var(--ink);border:2px solid var(--ink);border-radius:4px;transform:rotate(-3deg);letter-spacing:.05em}
+h1{font:400 clamp(70px,15vw,170px)/.9 'Permanent Marker',cursive;color:var(--ink);letter-spacing:-.01em;text-shadow:5px 5px 0 var(--accent)}
+.tagline{color:#4a3a52;font-size:22px}
+.steps li{background:#fff;border:2px solid var(--ink);color:var(--ink);font-size:17px;border-radius:255px 15px 225px 15px/15px 225px 15px 255px}
+.steps li:nth-child(2){transform:rotate(2deg)}.steps li:nth-child(1){transform:rotate(-2deg)}
+.steps span{background:var(--accent);color:#fff;font-family:'Permanent Marker',cursive}
+.btn{font:400 20px/1 'Permanent Marker',cursive;border:3px solid var(--ink);color:var(--ink);background:#fff;
+  border-radius:255px 15px 225px 15px/15px 225px 15px 255px;box-shadow:3px 4px 0 var(--ink)}
+.btn:hover{border-color:var(--ink);transform:rotate(-1deg)}
+.btn.primary{background:var(--accent);color:#fff}
+.panel{background:#fff;border:3px solid var(--ink);border-radius:255px 25px 225px 25px/25px 225px 25px 255px;box-shadow:6px 7px 0 var(--ink)}
+.panel:nth-of-type(odd){transform:rotate(-.4deg)}.panel:nth-of-type(even){transform:rotate(.4deg)}
+.panel h2{font:400 clamp(32px,6vw,46px)/1.05 'Permanent Marker',cursive;color:var(--ink)}
+.panel h2::after{content:'';display:block;width:120px;height:8px;margin-top:4px;background:var(--accent-2);border-radius:8px;transform:rotate(-2deg)}
+.hint,.muted,.fine{color:#6b5a72}
+.big{font:400 28px/1.1 'Permanent Marker',cursive;color:var(--ink)}
+.stage{background:#fff3d4;border:3px dashed var(--ink);border-radius:30px}
+.od-face{border:4px solid var(--ink)!important;border-radius:46% 54% 50% 50%/52% 48% 52% 48%!important;box-shadow:6px 6px 0 var(--accent)}
+.od-taunt{font-family:'Permanent Marker',cursive!important;background:var(--accent-2)!important;color:var(--ink)!important;border:2px solid var(--ink)}
+.meter{border:2px solid var(--ink);height:16px;background:#fff}
+.meter>i{background:repeating-linear-gradient(-45deg,var(--accent) 0 8px,#ff7fd5 8px 16px)}
+.pass-art{border:4px solid var(--ink);border-radius:30px;box-shadow:8px 8px 0 var(--accent-2);transform:rotate(2deg)}
+.pass-name{font:400 32px/1.1 'Permanent Marker',cursive;color:var(--ink)}
+.traits li{background:#fff6e6;border:2px solid var(--ink);border-radius:12px;color:var(--ink);font-size:16px}
+.traits b{font-family:'Patrick Hand',cursive;font-size:13px;color:var(--accent)}
+label{color:var(--ink);font-weight:400;font-size:18px}
+input,textarea{background:#fff;color:var(--ink);border:2px solid var(--ink);border-radius:14px;font-family:'Patrick Hand',cursive;font-size:19px}
+input:focus,textarea:focus{border-color:var(--accent);box-shadow:3px 3px 0 var(--accent)}
+.status{color:var(--ink)}
+.toast{background:var(--accent-2);color:var(--ink);border:3px solid var(--ink);font-family:'Permanent Marker',cursive}
+.foot{font-family:'Permanent Marker',cursive;color:var(--ink);letter-spacing:.05em}
+/* hero: oddling stickers slapped around the title, eyes on you */
+.hero-art{position:absolute;inset:0;pointer-events:none;z-index:-1}
+.sticker{position:absolute;width:clamp(90px,15vw,170px);aspect-ratio:1;border:5px solid #fff;border-radius:50%;overflow:hidden;box-shadow:0 0 0 3px var(--ink),5px 7px 0 3px #1d142433;transition:transform .25s ease-out}
+.sticker img{width:100%;height:100%;display:block}
+@media(max-width:720px){.sticker{opacity:.35}}

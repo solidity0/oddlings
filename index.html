@@ -9,10 +9,11 @@
 <meta property="og:description" content="Hand-inked characters with starburst eyes. Beat one in a staring contest, then apply for the whitelist.">
 <meta name="theme-color" content="#0e0a10">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css">
 <style>:root{--accent:#ff4fd8;--accent-2:#ffb02e;--bg:#0e0a10;}</style>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="theme.css">
 </head>
-<body>
+<body class="site-oddlings">
 <header class="top">
   <a class="brand" href="#top"><span class="c-name">Oddlings</span></a>
   <nav class="social" id="social"></nav>
@@ -20,6 +21,7 @@
 
 <main id="top">
   <section class="hero">
+    <div class="hero-copy">
     <p class="eyebrow">Whitelist is open</p>
     <h1><span class="c-name">Oddlings</span></h1>
     <p class="tagline">Hand-inked characters with starburst eyes. Beat one in a staring contest, then apply for the whitelist.</p>
@@ -29,6 +31,8 @@
       <li><span>3</span>Apply for whitelist</li>
     </ol>
     <a class="btn primary" href="#play">Start staring</a>
+    </div>
+    <div class="hero-art" id="hero-art" aria-hidden="true"></div>
   </section>
 
   <section id="play" class="panel">
@@ -92,6 +96,7 @@
 <script src="config.js"></script>
 <script src="engine.js"></script>
 <script src="app.js"></script>
+<script src="hero.js"></script>
 <script src="play.js"></script>
 </body>
 </html>
