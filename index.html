@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Oddlings — Whitelist</title>
-<meta name="description" content="Hand-inked characters with starburst eyes. Beat one in a staring contest, then apply for the whitelist.">
+<meta name="description" content="Hand-inked patients of Ward 13, with eyes that glow in the dark. Survive the night shift, then apply for the whitelist.">
 <meta property="og:title" content="Oddlings — Whitelist">
-<meta property="og:description" content="Hand-inked characters with starburst eyes. Beat one in a staring contest, then apply for the whitelist.">
-<meta name="theme-color" content="#0e0a10">
+<meta property="og:description" content="Hand-inked patients of Ward 13, with eyes that glow in the dark. Survive the night shift, then apply for the whitelist.">
+<meta name="theme-color" content="#0b0b0a">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<style>:root{--accent:#ff4fd8;--accent-2:#ffb02e;--bg:#0e0a10;}</style>
+<style>:root{--accent:#c1121f;--accent-2:#e9e4d8;--bg:#0b0b0a;}</style>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="theme.css">
 </head>
@@ -22,27 +22,27 @@
 <main id="top">
   <section class="hero">
     <div class="hero-copy">
-    <p class="eyebrow">Doors are open!</p>
+    <p class="eyebrow">Ward 13 · night shift open</p>
     <h1><span class="c-name">Oddlings</span></h1>
-    <p class="tagline">Hand-inked characters with starburst eyes. Beat one in a staring contest, then apply for the whitelist.</p>
+    <p class="tagline">Hand-inked patients of Ward 13, with eyes that glow in the dark. Survive the night shift, then apply for the whitelist.</p>
     <ol class="steps">
-      <li><span>1</span>Win a staring contest</li>
-      <li><span>2</span>Keep your oddling</li>
-      <li><span>3</span>Sign the guestbook</li>
+      <li><span>1</span>Survive the night shift</li>
+      <li><span>2</span>Take a patient file</li>
+      <li><span>3</span>File your report</li>
     </ol>
-    <a class="btn primary" href="#play">Start staring</a>
+    <a class="btn primary" href="#play">Clock in</a>
     </div>
     <div class="hero-art" id="hero-art" aria-hidden="true"></div>
   </section>
 
   <section id="play" class="panel">
-    <h2>Staring contest</h2>
-    <p class="hint" id="play-hint">Keep your pointer, or your finger, locked on its face while it wanders, darts and blinks around. Lose eye contact and the meter drains. 30 seconds.</p>
+    <h2>Night watch</h2>
+    <p class="hint" id="play-hint">Four cameras, one patient per room. Every time a feed glitches, that patient may creep closer to your door. Tap the camera of whoever came closer to flash them back, but every wrong tap is a false alarm. The night speeds up. Hold until 6 AM.</p>
     <div id="stage" class="stage"></div>
   </section>
 
   <section id="pass" class="panel" hidden>
-    <h2>Your oddling</h2>
+    <h2>Patient file</h2>
     <div class="pass">
       <div class="pass-art"><img id="pass-img" alt="Your piece"></div>
       <div class="pass-info">
@@ -58,8 +58,8 @@
   </section>
 
   <section id="apply" class="panel locked" hidden>
-    <h2>Sign the guestbook</h2>
-    <p class="hint" id="apply-lock">Win the staring contest first. Your oddling signs with you.</p>
+    <h2>Staff report</h2>
+    <p class="hint" id="apply-lock">Survive the night shift first.</p>
     <form id="apply-form" novalidate>
       <label>Wallet address
         <input name="wallet" id="f-wallet" autocomplete="off" spellcheck="false" placeholder="Paste your wallet address" required>
@@ -78,19 +78,19 @@
         <small class="err" data-for="answer"></small>
       </label>
       <label class="hp" aria-hidden="true">Leave empty <input name="website" tabindex="-1" autocomplete="off"></label>
-      <button class="btn primary" type="submit" id="submit">Sign it</button>
+      <button class="btn primary" type="submit" id="submit">File report</button>
       <p class="status" id="status" role="status"></p>
     </form>
   </section>
 
   <section id="done" class="panel" hidden>
-    <h2>You're on the list!</h2>
-    <p>Your name is in the book. We will shout the results on X and Discord.</p>
+    <h2>Report filed</h2>
+    <p>Your report is on file. Results will be posted on X and Discord.</p>
     <a class="btn primary" id="share-x" target="_blank" rel="noopener">Share on X</a>
   </section>
 </main>
 
-<footer class="foot">drawn by hand, with love</footer>
+<footer class="foot">Ward 13 · lights out at midnight</footer>
 
 <div class="toast" id="toast" role="status"></div>
 <script src="config.js"></script>

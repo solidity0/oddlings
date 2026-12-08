@@ -1,18 +1,23 @@
-/* Oddlings hero: round oddling stickers around the title that lean toward your pointer. */
+/* Oddlings hero: a bank of four CCTV monitors on Ward 13. Feeds drop to static now and then,
+   and when the picture comes back the patient has moved. */
 (function () {
   const G = window.InkGen, art = document.getElementById('hero-art'), seed = WL.rnd() % 1000000;
-  const spots = [[2, 8, -12], [84, 4, 10], [-1, 74, 8], [87, 72, -9]];
-  const els = spots.map(([x, y, r], i) => {
-    const idx = 11 + i * 17, p = G.generatePiece(idx, seed, 'any', { animate: true });
-    const s = WL.el('div', 'sticker'); s.style.cssText = `left:${x}%;top:${y}%;--r:${r}deg;transform:rotate(${r}deg)`;
-    const img = WL.el('img'); img.alt = ''; img.src = WL.svgUrl(p.svg); s.appendChild(img); art.appendChild(s);
-    return s;
+  const cams = [0, 1, 2, 3].map((i) => {
+    const p = G.generatePiece(21 + i * 13, seed, 'any', { animate: true });
+    const c = WL.el('div', 'cctv'); const img = WL.el('img'); img.alt = ''; img.src = WL.svgUrl(p.svg);
+    const label = WL.el('span'); label.textContent = 'CAM 0' + (i + 1); const time = WL.el('time');
+    c.append(img, label, time); art.appendChild(c);
+    return { c, img, time };
   });
-  addEventListener('pointermove', (e) => {
-    els.forEach((s) => {
-      const r = s.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
-      const a = Math.atan2(dy, dx), k = Math.min(10, Math.hypot(dx, dy) / 40);
-      s.style.transform = `rotate(${s.style.getPropertyValue('--r')}) translate(${Math.cos(a) * k}px,${Math.sin(a) * k}px)`;
-    });
-  });
+  const move = (k) => { const s = 0.7 + Math.random() * 0.5; k.img.style.transform = `translate(${(Math.random() - 0.5) * 50}%,${(s - 0.7) * 30}%) scale(${s})`; };
+  cams.forEach(move);
+  setInterval(() => {
+    const d = new Date(), t = '03:' + String(d.getMinutes()).padStart(2, '0') + ':' + String(d.getSeconds()).padStart(2, '0') + ' AM';
+    cams.forEach((k) => { k.time.textContent = t; });
+  }, 1000);
+  setInterval(() => {
+    const k = cams[Math.floor(Math.random() * cams.length)];
+    k.c.classList.add('fuzz');
+    setTimeout(() => { move(k); k.c.classList.remove('fuzz'); }, 250 + Math.random() * 300);
+  }, 1600);
 })();

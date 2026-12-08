@@ -1,114 +1,177 @@
-/* Oddlings: staring contest. Lock eyes with the oddling: keep your pointer (or finger) on its face
-   while it wanders around, speeds up, darts, and blinks out to a new spot. Losing eye contact drains
-   the stare meter fast. Fill it before the clock runs out. */
+/* Oddlings: night watch on Ward 13. Four CCTV feeds, one patient in each room.
+   Whenever a feed glitches, the patient in it may creep one step closer to your door. Spot who moved and flash that camera
+   to drive them back. Flashing an empty threat is a false alarm (3 and the ward wakes up). If anyone reaches the door and
+   moves again, they're out. The night speeds up as it goes. Survive until 6 AM, then take one patient file. */
 (function () {
   const G = window.InkGen, { stage, el, svgUrl, done, rnd, toast } = WL;
   const seed = rnd() % 1000000;
-  const NEED = 7500, LIMIT = 30000;
-  let index = 1 + (rnd() % 5000), p = null, raf = 0, last = 0, prog = 0, startT = 0, playing = false, won = false;
-  let ptr = null, down = false, pos = { x: 0, y: 0 }, way = { x: 0, y: 0 }, nextJump = 0, nextDart = 0, dartUntil = 0, tease = 0;
-  const TAUNTS = ['blink.', 'look away', 'behind you!', 'BOO', 'just one blink', 'your eyes are watering', 'catch me'];
+  const FEEDS = 4, NIGHT = 72000, ALARMS = 3, RECHARGE = 800;
+  // how big and where each patient sits at each step toward the camera (0 = back of the room, 3 = at your door)
+  const STEP = [{ s: 0.34, y: 34 }, { s: 0.5, y: 42 }, { s: 0.7, y: 52 }, { s: 0.98, y: 60 }];
+  let next = 1 + (rnd() % 5000), feeds = [], t0 = 0, last = 0, playing = false, alarms = 0, charge = 0, nextGlitch = 0;
 
   document.head.appendChild(el('style', null, `
-    .od{display:grid;gap:12px;padding:clamp(12px,3vw,20px)}
-    .od-hud{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
-    .od-arena{position:relative;height:min(58vh,440px);border-radius:16px;overflow:hidden;touch-action:none;cursor:crosshair;background:radial-gradient(circle at 50% 50%,#ffffff10,#0000 70%)}
-    .od-face{position:absolute;left:0;top:0;width:clamp(96px,22vw,150px);aspect-ratio:1;border-radius:50%;overflow:hidden;pointer-events:none;will-change:transform;transition:box-shadow .15s,opacity .12s}
-    .od-face img{width:100%;height:100%;display:block}
-    .od-face.locked{box-shadow:0 0 0 4px var(--accent),0 0 40px var(--accent)}
-    .od-face.gone{opacity:0}
-    .od-taunt{position:absolute;transform:translate(-50%,-140%);background:#000c;color:#fff;padding:5px 10px;border-radius:999px;font:700 12px/1.2 ui-monospace,Menlo,monospace;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .2s;z-index:3}
-    .od-taunt.on{opacity:1}
-    .od-cover{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:16px;background:#0008;z-index:5;cursor:auto}
-    .od .clock{font:700 14px/1 ui-monospace,Menlo,monospace}`));
+    .nw{position:absolute;inset:0;display:flex;flex-direction:column;background:#050505;color:#d9d4c7;font:14px/1.3 'Courier Prime',ui-monospace,monospace}
+    .nw-hud{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid #ffffff14;font-weight:700;letter-spacing:.08em;text-transform:uppercase;font-size:12px}
+    .nw-clock{font-size:18px;color:#fff}.nw-alarm b{color:var(--accent)}
+    .nw-charge{display:inline-block;vertical-align:middle;width:70px;height:8px;border:1px solid #d9d4c7;position:relative}.nw-charge i{position:absolute;inset:0;background:#d9d4c7;transform-origin:left}
+    .nw-grid{flex:1;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:6px;padding:6px;min-height:0}
+    .nw-feed{position:relative;overflow:hidden;background:#0d0f0d;cursor:crosshair;border:1px solid #ffffff12;isolation:isolate;touch-action:manipulation}
+    .nw-room{position:absolute;inset:0;background:
+      linear-gradient(#0000 55%,#ffffff07 55% 56%,#0000 56%),
+      linear-gradient(90deg,#0000 30%,#ffffff06 30% 30.6%,#0000 30.6% 69.4%,#ffffff06 69.4% 70%,#0000 70%),
+      radial-gradient(ellipse at 50% 30%,#2a2e29,#101210 70%)}
+    .nw-room::before{content:'';position:absolute;left:41%;top:12%;width:18%;height:38%;border:2px solid #ffffff10;border-bottom:0;background:#080908}
+    .nw-odd{position:absolute;left:50%;top:0;width:62%;aspect-ratio:1;margin-left:-31%;transform-origin:50% 0;
+      -webkit-mask:radial-gradient(circle at 50% 45%,#000 38%,#0000 70%);mask:radial-gradient(circle at 50% 45%,#000 38%,#0000 70%)}
+    .nw-odd img{width:100%;height:100%;display:block;filter:grayscale(.9) contrast(1.35) brightness(.72)}
+    .nw-scan{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(#0000 0 2px,#00000038 2px 3px);mix-blend-mode:multiply}
+    .nw-tint{position:absolute;inset:0;pointer-events:none;background:#3cff7a;mix-blend-mode:color;opacity:.18}
+    .nw-label{position:absolute;left:6px;top:6px;font-size:11px;letter-spacing:.08em;color:#e9e4d8;text-shadow:0 0 4px #000;pointer-events:none}
+    .nw-label::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:#e5372b;margin-right:5px;animation:rec 1.2s steps(2) infinite}
+    @keyframes rec{50%{opacity:0}}
+    .nw-door{position:absolute;left:0;right:0;bottom:0;padding:4px;text-align:center;font-weight:700;font-size:11px;letter-spacing:.14em;text-transform:uppercase;background:var(--accent);color:#fff;display:none;animation:rec .5s steps(2) infinite}
+    .nw-feed.door .nw-door{display:block}
+    .nw-static{position:absolute;inset:0;pointer-events:none;opacity:0;background:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.95' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") 0 0/160px,
+      #444}
+    .nw-feed.glitch .nw-static{opacity:1;animation:stat .12s steps(3) infinite}
+    .nw-feed.glitch .nw-odd{visibility:hidden}
+    @keyframes stat{to{background-position:57px 93px,0 0}}
+    .nw-feed.blip{animation:blip .25s steps(3)}
+    @keyframes blip{33%{transform:translateX(-3px);filter:hue-rotate(90deg)}66%{transform:translateX(2px)}}
+    .nw-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+    .nw-feed.flashed .nw-flash{animation:fl .35s ease-out}
+    @keyframes fl{from{opacity:.95}to{opacity:0}}
+    .nw-stamp{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-12deg);padding:4px 10px;border:3px solid var(--accent);color:var(--accent);font-weight:700;letter-spacing:.12em;text-transform:uppercase;font-size:clamp(12px,2.6vw,18px);opacity:0;pointer-events:none;background:#000a}
+    .nw-feed.stamped .nw-stamp{animation:stp .9s ease-out}
+    @keyframes stp{0%{opacity:0;transform:translate(-50%,-50%) rotate(-12deg) scale(1.6)}15%{opacity:1;transform:translate(-50%,-50%) rotate(-12deg) scale(1)}80%{opacity:1}100%{opacity:0}}
+    .nw-end{position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;background:#000e;text-align:center;overflow:auto}
+    .nw-files{display:grid;grid-template-columns:repeat(4,minmax(0,150px));gap:10px}
+    .nw-file{background:#e9e4d8;color:#1b1a17;padding:8px 8px 10px;border-radius:2px;text-align:left;cursor:pointer;border:0;font:12px/1.3 'Courier Prime',ui-monospace,monospace;position:relative;box-shadow:0 6px 16px #000a;transition:transform .15s}
+    .nw-file:hover{transform:translateY(-4px) rotate(-1deg)}
+    .nw-file img{width:100%;aspect-ratio:1;display:block;margin-bottom:6px;filter:grayscale(.3) contrast(1.1);border:1px solid #1b1a1733}
+    .nw-file b{display:block;font-size:13px}
+    .nw-file s{position:absolute;right:6px;top:10px;text-decoration:none;border:2px solid #c1121f;color:#c1121f;font-weight:700;font-size:10px;padding:2px 4px;transform:rotate(8deg);letter-spacing:.1em;text-transform:uppercase;background:#e9e4d8cc}
+    @media(max-width:560px){.nw-files{grid-template-columns:repeat(2,minmax(0,150px))}.nw-hud{font-size:10px}.nw-clock{font-size:15px}.nw-charge{width:44px}}`));
 
-  const box = el('div', 'od');
-  box.innerHTML = '<div class="od-hud"><p class="big od-msg">Lock eyes</p><span class="clock"></span></div><div class="meter"><i></i></div>' +
-    '<div class="od-arena"><div class="od-face"><img alt="Oddling"></div><span class="od-taunt"></span></div>' +
-    '<button class="btn ghost od-next" type="button">Meet another oddling</button>';
-  stage.appendChild(box);
-  const arena = box.querySelector('.od-arena'), face = box.querySelector('.od-face'), img = face.querySelector('img'), bar = box.querySelector('.meter i'),
-    msg = box.querySelector('.od-msg'), clock = box.querySelector('.clock'), taunt = box.querySelector('.od-taunt');
+  stage.style.height = 'min(78vh,620px)';
+  const scene = el('div', 'nw');
+  scene.innerHTML = '<div class="nw-hud"><span class="nw-clock">12:00 AM</span><span>Flash <span class="nw-charge"><i></i></span></span><span class="nw-alarm">False alarms <b>0</b> / ' + ALARMS + '</span></div><div class="nw-grid"></div>';
+  stage.appendChild(scene);
+  const grid = scene.querySelector('.nw-grid'), clock = scene.querySelector('.nw-clock'), alarmEl = scene.querySelector('.nw-alarm b'), chargeEl = scene.querySelector('.nw-charge i');
 
-  const size = () => face.offsetWidth || 130;
-  const rndPt = () => ({ x: Math.random() * (arena.clientWidth - size()), y: Math.random() * (arena.clientHeight - size()) });
-
-  function cover(html, onClick) {
-    arena.querySelectorAll('.od-cover').forEach((c) => c.remove());
-    const c = el('div', 'od-cover', html); arena.appendChild(c);
-    const b = c.querySelector('button'); if (b) b.onclick = onClick;
+  function place(f) {
+    const st = STEP[f.step];
+    f.odd.style.transform = `translate(${f.dx}%, ${st.y}%) scale(${st.s})`;
+    f.el.classList.toggle('door', f.step === 3);
   }
 
-  function load() {
-    p = G.generatePiece(index, seed, 'any', { animate: true });
-    img.src = svgUrl(p.svg);
-    playing = won = false; prog = 0; render();
-    pos = { x: (arena.clientWidth - size()) / 2, y: (arena.clientHeight - size()) / 2 }; place();
-    clock.textContent = (LIMIT / 1000) + 's';
-    cover('<p class="big">Staring contest</p><p class="muted">Keep your pointer on its face. Don\'t let it shake you off.<br>On a phone, keep your finger on it.</p><button class="btn primary" type="button">Start</button>', begin);
+  function makeFeeds() {
+    grid.innerHTML = ''; feeds = [];
+    for (let i = 0; i < FEEDS; i++) {
+      const index = next++, p = G.generatePiece(index, seed, 'any', { animate: true });
+      const f = el('div', 'nw-feed');
+      f.innerHTML = '<div class="nw-room"></div><div class="nw-odd"><img alt=""></div><div class="nw-tint"></div><div class="nw-scan"></div><div class="nw-static"></div><div class="nw-flash"></div><span class="nw-label"></span><span class="nw-stamp">Contained</span><span class="nw-door">At your door</span>';
+      f.querySelector('img').src = svgUrl(p.svg);
+      f.querySelector('.nw-label').textContent = 'CAM 0' + (i + 1) + ' · ROOM ' + (130 + i);
+      grid.appendChild(f);
+      const feed = { el: f, odd: f.querySelector('.nw-odd'), index, p, step: 0, dx: (Math.random() - 0.5) * 40, glitchEnd: 0, moveAt: 0, pending: 0 };
+      f.addEventListener('pointerdown', (e) => { e.preventDefault(); flash(feed); });
+      feeds.push(feed); place(feed);
+    }
   }
 
-  function begin() {
-    arena.querySelectorAll('.od-cover').forEach((c) => c.remove());
-    playing = true; startT = performance.now(); way = rndPt(); nextJump = startT + 3500; nextDart = startT + 1800; last = 0;
+  function flash(f) {
+    if (!playing) return;
+    if (charge > 0) { toast('Flash is recharging.'); return; }
+    charge = RECHARGE;
+    f.el.classList.remove('flashed'); void f.el.offsetWidth; f.el.classList.add('flashed');
+    if (f.step > 0) {
+      f.step = 0; f.dx = (Math.random() - 0.5) * 40; place(f);
+      f.el.classList.remove('stamped'); void f.el.offsetWidth; f.el.classList.add('stamped');
+    } else {
+      alarms++; alarmEl.textContent = alarms;
+      f.el.classList.remove('blip'); void f.el.offsetWidth; f.el.classList.add('blip');
+      if (alarms >= ALARMS) return lose('False alarm number ' + ALARMS + '. You woke the whole ward.');
+      toast('False alarm. Nobody moved in that room.');
+    }
   }
 
-  function place() { face.style.transform = `translate(${pos.x}px,${pos.y}px)`; }
-  function render() { bar.style.width = Math.min(100, (prog / NEED) * 100) + '%'; }
-
-  arena.addEventListener('pointermove', (e) => { const r = arena.getBoundingClientRect(); if (e.pointerType === 'mouse' || down) ptr = { x: e.clientX - r.left, y: e.clientY - r.top }; });
-  arena.addEventListener('pointerdown', (e) => { down = true; const r = arena.getBoundingClientRect(); ptr = { x: e.clientX - r.left, y: e.clientY - r.top }; try { arena.setPointerCapture(e.pointerId); } catch (_) {} });
-  ['pointerup', 'pointercancel'].forEach((ev) => arena.addEventListener(ev, (e) => { down = false; if (e.pointerType !== 'mouse') ptr = null; }));
-  arena.addEventListener('pointerleave', () => { ptr = null; });
+  // the static hides the move: afterwards you only see that the patient is bigger, closer, somewhere else in the room
+  function glitch(f, now, level) {
+    const len = 380 + Math.random() * 260;
+    f.el.classList.add('glitch'); f.glitchEnd = now + len;
+    f.pending = Math.random() < 0.5 + 0.35 * level ? 1 : 0;
+    f.moveAt = now + len / 2;
+  }
 
   function frame(t) {
     const dt = Math.min(48, t - (last || t)); last = t;
     if (playing) {
-      const k = prog / NEED, s = size();
-      // wander toward a waypoint; faster as you get closer to winning, with sudden darts
-      let speed = (0.12 + 0.18 * k) * dt;
-      if (t > nextDart) { dartUntil = t + 320; nextDart = t + 1500 + Math.random() * 1500; way = rndPt(); }
-      if (t < dartUntil) speed *= 3.2;
-      const dx = way.x - pos.x, dy = way.y - pos.y, d = Math.hypot(dx, dy);
-      if (d < 8) way = rndPt(); else { pos.x += (dx / d) * Math.min(speed, d); pos.y += (dy / d) * Math.min(speed, d); }
-      // after the first stretch it starts blinking out and reappearing somewhere else
-      if (k > 0.15 && t > nextJump) {
-        nextJump = t + 2200 + Math.random() * 1600;
-        face.classList.add('gone');
-        setTimeout(() => { pos = rndPt(); way = rndPt(); place(); face.classList.remove('gone'); }, 380);
+      const into = t - t0, level = Math.min(1, into / NIGHT);
+      const hour = Math.floor(level * 6);
+      clock.textContent = (hour === 0 ? 12 : hour) + ':' + String(Math.floor((level * 360) % 60)).padStart(2, '0') + ' AM';
+      charge = Math.max(0, charge - dt); chargeEl.style.transform = `scaleX(${1 - charge / RECHARGE})`;
+      if (into >= NIGHT) win();
+      else {
+        if (t >= nextGlitch) {
+          // glitches come faster as the night goes on, and later two feeds can drop at once
+          const free = feeds.filter((f) => !f.glitchEnd);
+          const n = Math.random() < 0.15 + 0.45 * level ? 2 : 1;
+          free.sort(() => Math.random() - 0.5).slice(0, n).forEach((f) => glitch(f, t, level));
+          nextGlitch = t + (2300 - 1400 * level) * (0.7 + Math.random() * 0.6);
+        }
+        for (const f of feeds) {
+          if (f.moveAt && t >= f.moveAt) {
+            f.moveAt = 0;
+            if (f.pending) {
+              if (f.step === 3) { lose('A patient walked right out your door at ' + clock.textContent + '.'); break; }
+              f.step++;
+            }
+            f.dx = (Math.random() - 0.5) * (f.step === 3 ? 16 : 46); // it shifts in the room either way, so position alone gives nothing away
+            place(f);
+          }
+          if (f.glitchEnd && t >= f.glitchEnd) { f.glitchEnd = 0; f.el.classList.remove('glitch'); }
+        }
       }
-      place();
-      const locked = ptr && !face.classList.contains('gone') && Math.hypot(ptr.x - (pos.x + s / 2), ptr.y - (pos.y + s / 2)) < s * 0.5;
-      face.classList.toggle('locked', !!locked);
-      prog = locked ? prog + dt : Math.max(0, prog - dt * 1.7);
-      msg.textContent = locked ? 'Holding…' : 'Lost it! Find its eyes';
-      if (t > tease) {
-        taunt.textContent = TAUNTS[Math.floor(Math.random() * TAUNTS.length)];
-        taunt.style.left = (pos.x + s / 2) + 'px'; taunt.style.top = pos.y + 'px';
-        taunt.classList.add('on'); tease = t + 1400 + Math.random() * 900; setTimeout(() => taunt.classList.remove('on'), 700);
-      }
-      const leftMs = LIMIT - (t - startT);
-      clock.textContent = Math.max(0, Math.ceil(leftMs / 1000)) + 's';
-      if (prog >= NEED) win();
-      else if (leftMs <= 0) lose();
-      render();
     }
-    raf = requestAnimationFrame(frame);
+    requestAnimationFrame(frame);
   }
 
-  function lose() {
-    playing = false; face.classList.remove('locked');
-    cover('<p class="big">Time\'s up</p><p class="muted">It shook you off. Stay right on its face, and watch where it blinks to.</p><button class="btn primary" type="button">Try again</button>', () => { prog = 0; begin(); });
+  function end(html) { scene.querySelectorAll('.nw-end').forEach((n) => n.remove()); const b = el('div', 'nw-end', html); scene.appendChild(b); return b; }
+
+  function lose(why) {
+    playing = false;
+    feeds.forEach((f) => { f.el.classList.remove('glitch'); f.glitchEnd = 0; f.moveAt = 0; });
+    const b = end('<p class="big">Shift over</p><p class="muted"></p><button class="btn primary" type="button">Take the next shift</button>');
+    b.querySelector('.muted').textContent = why + ' Watch for the patient who got bigger after the static.';
+    b.querySelector('button').onclick = start;
   }
 
   function win() {
-    playing = false; won = true; face.classList.remove('locked'); render();
-    toast('It blinked first. This oddling is yours.');
-    const still = G.generatePiece(index, seed, 'any', { animate: false });
-    setTimeout(() => done({ name: G.characterName(index, seed), id: seed + ':' + index, svg: p.svg, svgStatic: still.svg, traits: p.traits }), 500);
+    playing = false;
+    const b = end('<p class="big">6:00 AM. You made it.</p><p class="muted">Every patient stayed in the ward. Take one file home.</p><div class="nw-files"></div>');
+    const wrap = b.querySelector('.nw-files');
+    feeds.forEach((f, i) => {
+      const btn = el('button', 'nw-file'); btn.type = 'button';
+      btn.innerHTML = '<img alt=""><s>Contained</s><b></b><span></span>';
+      btn.querySelector('img').src = svgUrl(f.p.svg);
+      btn.querySelector('b').textContent = G.characterName(f.index, seed);
+      btn.querySelector('span').textContent = 'Patient #' + String(f.index).padStart(4, '0') + ' · Room ' + (130 + i);
+      btn.onclick = () => {
+        const still = G.generatePiece(f.index, seed, 'any', { animate: false });
+        done({ name: G.characterName(f.index, seed), id: seed + ':' + f.index, svg: f.p.svg, svgStatic: still.svg, traits: f.p.traits });
+      };
+      wrap.appendChild(btn);
+    });
   }
 
-  box.querySelector('.od-next').onclick = () => { index++; load(); };
-  WL.onReplay = () => { index++; load(); };
-  load(); raf = requestAnimationFrame(frame);
+  function start() {
+    makeFeeds(); alarms = 0; alarmEl.textContent = '0'; charge = 0; clock.textContent = '12:00 AM';
+    const b = end('<p class="big">Night shift, Ward 13</p><p class="muted">Four cameras, one patient per room. When a feed glitches, the patient in it may creep closer to your door.<br>Tap the camera of anyone who came closer to flash them back. Tapping a room where nobody moved is a false alarm (' + ALARMS + ' and you\'re done).<br>If someone at your door moves again, they\'re out. Hold until 6 AM.</p><button class="btn primary" type="button">Clock in</button>');
+    b.querySelector('button').onclick = () => { b.remove(); playing = true; t0 = performance.now(); last = 0; nextGlitch = t0 + 1500; };
+  }
+  WL.onReplay = start;
+  requestAnimationFrame(() => { start(); requestAnimationFrame(frame); });
 })();

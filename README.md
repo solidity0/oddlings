@@ -1,6 +1,6 @@
 # Oddlings — whitelist
 
-Whitelist site for Oddlings. Visitors play with the real Oddlings generator (Win a staring contest), get their own piece, and apply with their wallet address, X handle, Discord username and a short answer. Applications go to a Google Sheet.
+Whitelist site for Oddlings. Visitors play with the real Oddlings generator (Survive the night shift), get their own piece, and apply with their wallet address, X handle, Discord username and a short answer. Applications go to a Google Sheet.
 
 Setup (Google Sheet, settings, renaming, custom domain): see [SETUP.md](SETUP.md).
 
