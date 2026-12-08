@@ -52,6 +52,8 @@
     .nw-file:hover{transform:translateY(-4px) rotate(-1deg)}
     .nw-file img{width:100%;aspect-ratio:1;display:block;margin-bottom:6px;filter:grayscale(.3) contrast(1.1);border:1px solid #1b1a1733}
     .nw-file b{display:block;font-size:13px}
+    .nw-file em{display:block;margin-top:8px;padding:6px;background:#1b1a17;color:#e9e4d8;font:700 11px/1 'Courier Prime',ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase;text-align:center}
+    .nw-file:hover em{background:#c1121f}
     .nw-file s{position:absolute;right:6px;top:10px;text-decoration:none;border:2px solid #c1121f;color:#c1121f;font-weight:700;font-size:10px;padding:2px 4px;transform:rotate(8deg);letter-spacing:.1em;text-transform:uppercase;background:#e9e4d8cc}
     @media(max-width:560px){.nw-files{grid-template-columns:repeat(2,minmax(0,150px))}.nw-hud{font-size:10px}.nw-clock{font-size:15px}.nw-charge{width:44px}}`));
 
@@ -102,7 +104,7 @@
   function glitch(f, now, level) {
     const len = 380 + Math.random() * 260;
     f.el.classList.add('glitch'); f.glitchEnd = now + len;
-    f.pending = Math.random() < 0.5 + 0.35 * level ? 1 : 0;
+    f.pending = Math.random() < (0.5 + 0.35 * level) * (1 + 0.05 * level) ? 1 : 0; // up to 5% likelier near 6 AM
     f.moveAt = now + len / 2;
   }
 
@@ -120,7 +122,7 @@
           const free = feeds.filter((f) => !f.glitchEnd);
           const n = Math.random() < 0.15 + 0.45 * level ? 2 : 1;
           free.sort(() => Math.random() - 0.5).slice(0, n).forEach((f) => glitch(f, t, level));
-          nextGlitch = t + (2300 - 1400 * level) * (0.7 + Math.random() * 0.6);
+          nextGlitch = t + (2300 - 1400 * level) * (1 - 0.05 * level) * (0.7 + Math.random() * 0.6); // and up to 5% more often
         }
         for (const f of feeds) {
           if (f.moveAt && t >= f.moveAt) {
@@ -151,11 +153,11 @@
 
   function win() {
     playing = false;
-    const b = end('<p class="big">6:00 AM. You made it.</p><p class="muted">Every patient stayed in the ward. Take one file home.</p><div class="nw-files"></div>');
+    const b = end('<p class="big">6:00 AM. You made it.</p><p class="muted">Every patient stayed in the ward. Tap one file to take it home. It opens your whitelist application.</p><div class="nw-files"></div>');
     const wrap = b.querySelector('.nw-files');
     feeds.forEach((f, i) => {
       const btn = el('button', 'nw-file'); btn.type = 'button';
-      btn.innerHTML = '<img alt=""><s>Contained</s><b></b><span></span>';
+      btn.innerHTML = '<img alt=""><s>Contained</s><b></b><span></span><em>Take this file →</em>';
       btn.querySelector('img').src = svgUrl(f.p.svg);
       btn.querySelector('b').textContent = G.characterName(f.index, seed);
       btn.querySelector('span').textContent = 'Patient #' + String(f.index).padStart(4, '0') + ' · Room ' + (130 + i);
