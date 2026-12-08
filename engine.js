@@ -1,0 +1,1723 @@
+// ============================================================
+// Ink Character — Generative Trait Engine v2 "Brush & Form Shading"
+// Hand-drawn ink PFP style. Starburst eyes are the signature trait.
+// Eye color drives the collection palette (ETH: blue default).
+// v2: rendering technique rework — same trait pools/ids/rarity system as v1
+//     (fully back-compatible with existing metadata/locks), but the line and
+//     shading approach is rebuilt:
+//       - every jittered outline (head, clothing, glasses, teeth, etc.) now
+//         runs through a Catmull-Rom -> bezier smoother (smoothPath) instead
+//         of straight polyline joins, so linework reads as a confident inked
+//         curve rather than a faceted polygon
+//       - roughLine now wobbles through two control points (a natural
+//         S-curve) instead of one symmetric midpoint bump
+//       - the head outline gets a genuine double ink pass: a soft, wide,
+//         low-opacity underlay beneath the crisp defining line, simulating
+//         brush pressure/bleed
+//       - head shading (light_shade/hatch_shade/heavy_shade) is rebuilt on
+//         formHatch: hatch density and weight now fall off from a fixed
+//         upper-left "light" point, so shading reads as real dimensional
+//         form (a lit side, a shadowed side) instead of flat uniform noise;
+//         heavy_shade adds a stippled ink-halftone core shadow
+// v2.1: removed the 'cap' hair trait and 'slit' eyeStyle trait — reported
+//       as poor quality by user (cap silhouette read badly, slit eyes
+//       merged into a single dark bar).
+// v2.2: removed the 'sunglasses' accessory trait — user reported it renders
+//       as an opaque bar fully covering the eyes (it's filled with the
+//       contrast ink color, so it goes white on dark backgrounds and black
+//       on light ones, always erasing the eye detail beneath it).
+// v2.3: removed the 'teeth' mouth trait — user reported it doesn't fit
+//       (renders as a plain white pill with divider lines).
+// v2.4: fixed the 'scarf' clothing trait — its stripe detail was hardcoded
+//       to white, which vanished against the light scarf color used on dark
+//       backgrounds, leaving it looking like a bare, unfinished band. Stripes
+//       now always shade darker/lighter than the scarf's own ink color.
+// v2.5: removed the 'open' mouth trait (its two overlapping fill colors read
+//       as one indistinct dark blob on light backgrounds). Fixed the 'collar'
+//       clothing trait's tangled shoulder seam by drawing the torso + V-neck
+//       notch as one continuous jittered outline instead of two separately-
+//       jittered shapes that only approximately lined up.
+// v2.6: the 'scarf' clothing trait now draws a torso outline underneath the
+//       band + tail (it was the only clothing option with no body beneath
+//       it, so it read as a scarf floating with nothing worn under it).
+// v2.7: the 'robe' clothing trait now draws three visible curved folds
+//       (was one center line) and boosted, more-diagonal hatch texture
+//       (was 0.18 opacity at an angle nearly parallel to its own outline,
+//       so it never actually read as fabric) — was a bare oval with a
+//       single stray line down it.
+// v2.8: removed the 'robe' clothing trait entirely — the v2.7 fix wasn't
+//       enough; user asked to remove it.
+// v2.9: every remaining clothing trait (none, tshirt, collar, scarf, suit,
+//       tank, chains, armor) now has a second "_classic" variant using the
+//       original pre-rework straight-line primitives, so both body-rendering
+//       styles are available as independent trait options (16 clothing
+//       options total, up from 8) rather than the new style replacing the
+//       old one outright. Logic bugfixes (scarf's missing torso, collar's
+//       tangled seam) apply to both variants — those were correctness fixes,
+//       not stylistic differences between the two renderers.
+// Usage:
+//   Node:    const { generatePiece, generateBatch } = require('./generator.js');
+//   Browser: inlined into index.html by build.js -> window.InkGen
+// ============================================================
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function weightedPick(rng, pool) {
+  const total = pool.reduce((s, p) => s + p.weight, 0);
+  let r = rng() * total;
+  for (const p of pool) { if (r < p.weight) return p; r -= p.weight; }
+  return pool[pool.length - 1];
+}
+
+// ---------- trait pools ----------
+const TRAITS = {
+  background: [
+    { id: 'white_dots',    weight: 28, bg: '#f5f5f5', pattern: 'dots',       rarity: 'common' },
+    { id: 'white_clean',   weight: 24, bg: '#f8f8f8', pattern: 'none',       rarity: 'common' },
+    { id: 'light_hatch',   weight: 20, bg: '#efefef', pattern: 'hatch',      rarity: 'common' },
+    { id: 'cross_hatch',   weight: 16, bg: '#f0f0f0', pattern: 'crosshatch', rarity: 'uncommon' },
+    { id: 'ink_wash',      weight: 12, bg: '#1a1a1a', pattern: 'wash',       rarity: 'uncommon' },
+    { id: 'scribble',      weight: 10, bg: '#f2f2f2', pattern: 'scribble',   rarity: 'uncommon' },
+    { id: 'black_splat',   weight: 8,  bg: '#0a0a0a', pattern: 'splatter',   rarity: 'rare' },
+    { id: 'black_clean',   weight: 8,  bg: '#0d0d0d', pattern: 'none',       rarity: 'rare' },
+    { id: 'grey_wash',     weight: 8,  bg: '#888888', pattern: 'wash',       rarity: 'rare' },
+    { id: 'chaos',         weight: 4,  bg: '#f5f5f5', pattern: 'chaos',      rarity: 'rare' },
+    // True pure-black options — black_clean/black_splat above are near-black
+    // (#0d0d0d/#0a0a0a) but not literally #000000. These two are.
+    { id: 'matte_black',       weight: 5, bg: '#000000', pattern: 'none',     rarity: 'rare' },
+    { id: 'matte_black_stars', weight: 4, bg: '#000000', pattern: 'stars',    rarity: 'rare' },
+    // Pure-black versions of the existing wash/splatter patterns — ink_wash
+    // and black_splat above are near-black (#1a1a1a / #0a0a0a) but not #000000.
+    { id: 'matte_black_wash',  weight: 4, bg: '#000000', pattern: 'wash',     rarity: 'rare' },
+    { id: 'matte_black_splat', weight: 4, bg: '#000000', pattern: 'splatter', rarity: 'rare' },
+    { id: 'matte_black_red_stars', weight: 3, bg: '#000000', pattern: 'red_stars', rarity: 'rare' }
+  ],
+  headShape: [
+    { id: 'round',      weight: 26, rarity: 'common' },
+    { id: 'oval',       weight: 22, rarity: 'common' },
+    { id: 'square',     weight: 18, rarity: 'common' },
+    { id: 'angular',    weight: 14, rarity: 'uncommon' },
+    { id: 'skull',      weight: 12, rarity: 'uncommon' },
+    { id: 'elongated',  weight: 10, rarity: 'uncommon' },
+    { id: 'wide',       weight: 8,  rarity: 'rare' },
+    { id: 'sunken',     weight: 6,  rarity: 'rare' },
+    { id: 'abstract',   weight: 4,  rarity: 'rare' }
+  ],
+  headFill: [
+    { id: 'outline',      weight: 30, rarity: 'common' },
+    { id: 'light_shade',  weight: 26, rarity: 'common' },
+    { id: 'hatch_shade',  weight: 20, rarity: 'common' },
+    { id: 'heavy_shade',  weight: 14, rarity: 'uncommon' },
+    { id: 'ink_black',    weight: 8,  rarity: 'rare' },
+    { id: 'splatter',     weight: 4,  rarity: 'rare' }
+  ],
+  hair: [
+    { id: 'none',        weight: 14, rarity: 'common' },
+    { id: 'short_messy', weight: 16, rarity: 'common' },
+    { id: 'spiky',       weight: 14, rarity: 'common' },
+    { id: 'mohawk',      weight: 12, rarity: 'uncommon', retired: true }, // retired: swapped by fixHair()
+    { id: 'long_wild',   weight: 12, rarity: 'uncommon' },
+    { id: 'dreads',      weight: 10, rarity: 'uncommon' },
+    { id: 'bush',        weight: 8,  rarity: 'uncommon' },
+    { id: 'bandana',     weight: 6,  rarity: 'rare' },
+    { id: 'horns',       weight: 4,  rarity: 'rare' },
+    { id: 'horns_red',   weight: 3,  rarity: 'rare' },
+    { id: 'tentacles',   weight: 2,  rarity: 'rare' }
+  ],
+  eyeColor: [
+    { id: 'black',  weight: 38, hex: '#111111', glow: '#444444', rarity: 'common' },
+    { id: 'blue',   weight: 32, hex: '#4a6cff', glow: '#6f8eff', rarity: 'uncommon' },
+    { id: 'orange', weight: 22, hex: '#f7931a', glow: '#ffb347', rarity: 'uncommon' },
+    { id: 'green',  weight: 20, hex: '#2ecc40', glow: '#3cff58', rarity: 'uncommon' },
+    { id: 'red',    weight: 10, hex: '#e63e3e', glow: '#ff4f4f', rarity: 'rare' },
+    { id: 'white',  weight: 6,  hex: '#ffffff', glow: '#ffffff', rarity: 'rare' },
+    { id: 'purple', weight: 8,  hex: '#9b3df5', glow: '#b77cfb', rarity: 'rare' }
+  ],
+  eyeStyle: [
+    { id: 'starburst',     weight: 42, rarity: 'common' },
+    { id: 'round',         weight: 22, rarity: 'common' },
+    { id: 'starburst_lg',  weight: 16, rarity: 'uncommon' },
+    { id: 'hollow_star',   weight: 12, rarity: 'uncommon' },
+    { id: 'hollow_socket', weight: 8,  rarity: 'uncommon' },
+    { id: 'x_eyes',        weight: 10, rarity: 'rare' },
+    { id: 'spiral',        weight: 6,  rarity: 'rare' }
+  ],
+  mouth: [
+    { id: 'flat',       weight: 18, rarity: 'common' },
+    { id: 'grin',       weight: 12, rarity: 'common' },  // was 20: it showed up on too many faces
+    { id: 'stitched',   weight: 12, rarity: 'uncommon' },
+    { id: 'snarl',      weight: 10, rarity: 'uncommon' },
+    { id: 'fangs',      weight: 6,  rarity: 'rare' },
+    // v3.4 mouths (single-ink line work, like the rest of the face)
+    { id: 'smirk',      weight: 12, rarity: 'common' },
+    { id: 'frown',      weight: 10, rarity: 'common' },
+    { id: 'wobbly',     weight: 8,  rarity: 'uncommon' },
+    { id: 'tongue',     weight: 5,  rarity: 'rare' },
+    { id: 'pout',       weight: 8,  rarity: 'uncommon' },
+    { id: 'buck_tooth', weight: 7,  rarity: 'uncommon' },
+    { id: 'drool',      weight: 5,  rarity: 'rare' },
+    // retired v3.3: mouthless faces read unfinished. The roll slot stays (so no other trait moves);
+    // a 'none' roll is swapped for a real mouth by fixMouth()
+    { id: 'none',       weight: 4,  rarity: 'rare', retired: true }
+  ],
+  clothing: [
+    { id: 'none',        weight: 16, rarity: 'common' },
+    { id: 'tshirt',      weight: 20, rarity: 'common' },
+    { id: 'collar',      weight: 16, rarity: 'common' },
+    { id: 'scarf',       weight: 14, rarity: 'uncommon' },
+    { id: 'suit',        weight: 10, rarity: 'uncommon' },
+    { id: 'tank',        weight: 8,  rarity: 'uncommon' },
+    { id: 'chains',      weight: 6,  rarity: 'rare' },
+    { id: 'armor',       weight: 4,  rarity: 'rare' },
+    // "_classic" variants: identical silhouette/logic to the base trait above,
+    // rendered with the original pre-rework straight-line primitives instead
+    // of the newer bezier-smoothed ones — both body styles kept as separate,
+    // independently selectable options rather than one replacing the other.
+    { id: 'none_classic',    weight: 16, rarity: 'common' },
+    { id: 'tshirt_classic',  weight: 20, rarity: 'common' },
+    { id: 'collar_classic',  weight: 16, rarity: 'common' },
+    { id: 'scarf_classic',   weight: 14, rarity: 'uncommon' },
+    { id: 'suit_classic',    weight: 10, rarity: 'uncommon' },
+    { id: 'tank_classic',    weight: 8,  rarity: 'uncommon' },
+    { id: 'chains_classic',  weight: 6,  rarity: 'rare' },
+    { id: 'armor_classic',   weight: 4,  rarity: 'rare' }
+  ],
+  accessory: [
+    { id: 'none',         weight: 30, rarity: 'common' },
+    { id: 'glasses',      weight: 20, rarity: 'common' },
+    { id: 'scar',         weight: 12, rarity: 'uncommon' },
+    // four earring styles share the original earring's slot and weight (4+2+2+2 = 10), so every
+    // non-earring piece keeps exactly the accessory it had before for the same seed
+    { id: 'earring',      weight: 4,  rarity: 'uncommon' },
+    { id: 'stud',         weight: 2,  rarity: 'uncommon' },
+    { id: 'double_hoop',  weight: 2,  rarity: 'uncommon' },
+    { id: 'cross_earring', weight: 2, rarity: 'uncommon' },
+    { id: 'nose_ring',    weight: 8,  rarity: 'uncommon' },
+    { id: 'tattoo_face',  weight: 6,  rarity: 'rare' },
+    { id: 'graffiti_tag', weight: 4,  rarity: 'rare' }
+  ],
+  // 'odd' tag lettering: ~40% of all pieces (graffiti_tag accessories always carry it).
+  // Written ODD on 1/1s, odd on everything else.
+  // body build (v3.2): shoulder shape under the head. Rolled on its own seeded stream (like tag),
+  // so adding it changed no other trait on any existing seed.
+  build: [
+    { id: 'soft',  weight: 50, rarity: 'common' },
+    { id: 'round', weight: 30, rarity: 'uncommon' },
+    { id: 'boxy',  weight: 20, rarity: 'rare' }
+  ],
+  tag: [
+    { id: 'none', weight: 63, rarity: 'common' },
+    { id: 'odd',  weight: 37, rarity: 'uncommon' }
+  ],
+  expression: [
+    { id: 'neutral',   weight: 28, rarity: 'common' },
+    { id: 'menacing',  weight: 22, rarity: 'common' },
+    { id: 'goofy',     weight: 18, rarity: 'common' },
+    { id: 'angry',     weight: 14, rarity: 'uncommon' },
+    { id: 'dead',      weight: 10, rarity: 'uncommon' },
+    { id: 'ecstatic',  weight: 8,  rarity: 'rare' }
+  ],
+  inkStyle: [
+    { id: 'clean_line',  weight: 30, rarity: 'common' },
+    { id: 'sketchy',     weight: 28, rarity: 'common' },
+    { id: 'heavy_ink',   weight: 20, rarity: 'uncommon' },
+    { id: 'loose',       weight: 14, rarity: 'uncommon' },
+    { id: 'chaotic',     weight: 8,  rarity: 'rare' }
+  ]
+};
+
+const TIER_FALLBACK = {
+  common:   ['common', 'uncommon', 'rare'],
+  uncommon: ['uncommon', 'rare', 'common'],
+  rare:     ['rare', 'uncommon', 'common']
+};
+function pickByRarity(rng, pool, tier) {
+  if (!tier || tier === 'any') return weightedPick(rng, pool);
+  const order = TIER_FALLBACK[tier] || ['common','uncommon','rare'];
+  for (const t of order) {
+    const sub = pool.filter(p => p.rarity === t);
+    if (sub.length) return weightedPick(rng, sub);
+  }
+  return weightedPick(rng, pool);
+}
+
+// ---------- drawing helpers ----------
+function rj(rng, v=2) { return (rng()-0.5)*v*2; }
+
+// smoothPath: turns a sequence of (jittered) points into a single cubic-
+// bezier path (Catmull-Rom -> bezier) instead of straight polyline joins —
+// the core line-quality upgrade. A jittered point set now reads as a
+// confident inked curve rather than a faceted polygon. `closed` wraps the
+// curve back to the first point (used for every filled/outlined shape).
+function smoothPath(pts, closed) {
+  if (pts.length < 2) return '';
+  const n = pts.length;
+  const get = i => closed ? pts[((i % n) + n) % n] : pts[Math.max(0, Math.min(n - 1, i))];
+  let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+  for (let i = 0; i < (closed ? n : n - 1); i++) {
+    const p0 = get(i-1), p1 = get(i), p2 = get(i+1), p3 = get(i+2);
+    const c1x = p1[0] + (p2[0]-p0[0])/6, c1y = p1[1] + (p2[1]-p0[1])/6;
+    const c2x = p2[0] - (p3[0]-p1[0])/6, c2y = p2[1] - (p3[1]-p1[1])/6;
+    d += ` C${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+  }
+  if (closed) d += ' Z';
+  return d;
+}
+
+// Perceived brightness of a hex color (0-255). Used for contrast safety
+// checks — e.g. making sure light text never lands on a light background.
+function hexLuma(hex) {
+  const h = hex.replace('#','');
+  const r = parseInt(h.substring(0,2),16), g = parseInt(h.substring(2,4),16), b = parseInt(h.substring(4,6),16);
+  return 0.299*r + 0.587*g + 0.114*b;
+}
+
+function roughPath(pts, rng, jit=1.5) {
+  const jp = pts.map(([x,y]) => [x+rj(rng,jit), y+rj(rng,jit)]);
+  return smoothPath(jp, true);
+}
+
+function roughLine(x1,y1,x2,y2,rng,w=2) {
+  // Two independently-jittered control points instead of one symmetric
+  // midpoint bump — reads as a natural hand-wobbled S-curve rather than a
+  // single uniform bow.
+  const dx=x2-x1, dy=y2-y1;
+  const c1x=x1+dx*0.33+rj(rng,w), c1y=y1+dy*0.33+rj(rng,w);
+  const c2x=x1+dx*0.67+rj(rng,w), c2y=y1+dy*0.67+rj(rng,w);
+  return `M${x1.toFixed(1)},${y1.toFixed(1)} C${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`;
+}
+
+// Hand-inked lettering for the 'odd' / 'ODD' tag: each letter is a wobbly brush stroke with a faint
+// second ink pass, drawn as vector paths (no font, so it looks identical on every device).
+function handLettering(word,cx,baseY,color,rng,rot,sc){
+  sc = sc || 1.45;
+  const j=(v)=>(rng()-0.5)*v;
+  const glyphs=[]; let w=0;
+  for(const ch of word){
+    const up=ch===ch.toUpperCase();
+    const h=up?15:10, adv=ch.toLowerCase()==='o'?(up?13:10):(up?12:11);
+    glyphs.push({ch,up,h,x:w}); w+=adv+2;
+  }
+  let d='';
+  for(const g of glyphs){
+    const x=cx-w/2+g.x, y=baseY+j(1.2);
+    if(g.ch.toLowerCase()==='o'){
+      const rx=g.up?5.6:4.4, ry=g.up?7.4:4.9, ox=x+rx+0.5, oy=y-ry;
+      d+=`M${(ox+rx*0.2).toFixed(1)},${(oy-ry).toFixed(1)} C${(ox+rx*1.25+j(1)).toFixed(1)},${(oy-ry+j(1)).toFixed(1)} ${(ox+rx*1.2+j(1)).toFixed(1)},${(oy+ry+j(1)).toFixed(1)} ${(ox).toFixed(1)},${(oy+ry).toFixed(1)} C${(ox-rx*1.3+j(1)).toFixed(1)},${(oy+ry+j(1)).toFixed(1)} ${(ox-rx*1.2+j(1)).toFixed(1)},${(oy-ry*1.1+j(1)).toFixed(1)} ${(ox+rx*0.45+j(1)).toFixed(1)},${(oy-ry*0.95).toFixed(1)} `;
+    } else if(g.up){ // D
+      const top=y-g.h;
+      d+=`M${(x+1+j(0.8)).toFixed(1)},${(top).toFixed(1)} L${(x+1.4+j(0.8)).toFixed(1)},${(y).toFixed(1)} `;
+      d+=`M${(x).toFixed(1)},${(top+0.5).toFixed(1)} C${(x+11+j(1.5)).toFixed(1)},${(top-1+j(1)).toFixed(1)} ${(x+12+j(1.5)).toFixed(1)},${(y+1+j(1)).toFixed(1)} ${(x+0.5).toFixed(1)},${(y-0.3).toFixed(1)} `;
+    } else { // d
+      const rx=4.2, ry=4.8, ox=x+rx, oy=y-ry;
+      d+=`M${(ox+rx).toFixed(1)},${(oy-ry*0.6).toFixed(1)} C${(ox+rx*0.2).toFixed(1)},${(oy-ry*1.3+j(1)).toFixed(1)} ${(ox-rx*1.4+j(1)).toFixed(1)},${(oy-ry*0.4).toFixed(1)} ${(ox-rx*0.6).toFixed(1)},${(oy+ry*0.9).toFixed(1)} C${(ox+rx*0.3).toFixed(1)},${(oy+ry*1.5+j(1)).toFixed(1)} ${(ox+rx*1.1).toFixed(1)},${(oy+ry*0.4).toFixed(1)} ${(ox+rx).toFixed(1)},${(oy).toFixed(1)} `;
+      d+=`M${(ox+rx+0.3+j(0.6)).toFixed(1)},${(y-15.5).toFixed(1)} Q${(ox+rx+1.2+j(1)).toFixed(1)},${(y-7).toFixed(1)} ${(ox+rx+0.6).toFixed(1)},${(y+0.4).toFixed(1)} `;
+    }
+  }
+  const tr=`rotate(${(rot||0).toFixed(1)} ${cx.toFixed(1)} ${baseY.toFixed(1)}) translate(${cx.toFixed(1)} ${baseY.toFixed(1)}) scale(${sc}) translate(${(-cx).toFixed(1)} ${(-baseY).toFixed(1)})`;
+  return `<g transform="${tr}" fill="none" stroke="${color}" stroke-linecap="round" stroke-linejoin="round">`
+    + `<path d="${d}" stroke-width="2.5" opacity="0.85"/>`
+    + `<path d="${d}" stroke-width="1" opacity="0.35" transform="translate(0.8 0.6)"/></g>`;
+}
+
+function roughEllipse(cx,cy,rx,ry,rng,segs=20,jit=1.5) {
+  const pts=[];
+  for(let i=0;i<segs;i++){
+    const a=(i/segs)*Math.PI*2;
+    pts.push([cx+Math.cos(a)*rx+rj(rng,jit), cy+Math.sin(a)*ry+rj(rng,jit)]);
+  }
+  return smoothPath(pts, true);
+}
+
+function roughRect(x,y,w,h,rng,jit=1.5) {
+  return roughPath([[x,y],[x+w,y],[x+w,y+h],[x,y+h]], rng, jit);
+}
+
+// ---------- "classic" primitives (original pre-rework straight-line style) ----------
+// Kept alongside the smoothed versions above so every clothing trait can offer
+// BOTH body-rendering styles as separate, selectable options: the original
+// straight-polyline/quadratic-bump look ("_classic" trait ids) and the newer
+// bezier-smoothed organic look (the base trait ids). Nothing else about a
+// classic piece changes — same silhouette, same trait logic — only the line
+// quality reverts to the original technique.
+function roughPathClassic(pts, rng, jit=1.5) {
+  return 'M'+pts.map(([x,y])=>`${(x+rj(rng,jit)).toFixed(1)},${(y+rj(rng,jit)).toFixed(1)}`).join('L')+'Z';
+}
+function roughLineClassic(x1,y1,x2,y2,rng,w=2) {
+  const mx=(x1+x2)/2+rj(rng,w), my=(y1+y2)/2+rj(rng,w);
+  return `M${x1.toFixed(1)},${y1.toFixed(1)} Q${mx.toFixed(1)},${my.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`;
+}
+function roughEllipseClassic(cx,cy,rx,ry,rng,segs=20,jit=1.5) {
+  const pts=[];
+  for(let i=0;i<=segs;i++){
+    const a=(i/segs)*Math.PI*2;
+    pts.push(`${(cx+Math.cos(a)*rx+rj(rng,jit)).toFixed(1)},${(cy+Math.sin(a)*ry+rj(rng,jit)).toFixed(1)}`);
+  }
+  return 'M'+pts.join('L')+'Z';
+}
+function roughRectClassic(x,y,w,h,rng,jit=1.5) {
+  return roughPathClassic([[x,y],[x+w,y],[x+w,y+h],[x,y+h]], rng, jit);
+}
+
+function hatchLines(x,y,w,h,rng,step=8,angle=45,op=0.2) {
+  const rad=angle*Math.PI/180, W=w+h, cx2=x+w/2, cy2=y+h/2;
+  let d='';
+  for(let i=-W;i<W;i+=step+(rng()-0.5)*step*0.3){
+    const x1=cx2+i*Math.cos(rad)-W*Math.sin(rad), y1=cy2+i*Math.sin(rad)+W*Math.cos(rad);
+    const x2=cx2+i*Math.cos(rad)+W*Math.sin(rad), y2=cy2+i*Math.sin(rad)-W*Math.cos(rad);
+    if(rng()>0.08) d+=`M${x1.toFixed(1)},${y1.toFixed(1)}L${x2.toFixed(1)},${y2.toFixed(1)}`;
+  }
+  return d;
+}
+
+// formHatch: hatch-line density/weight/opacity falls off with distance from
+// a fixed light-source point instead of being uniform, so the result reads
+// as real dimensional shading — a lit side that stays mostly bare and a
+// shadowed side that goes dense — rather than flat, randomly-scattered
+// noise. Lines are bucketed into 3 opacity/weight tiers by how far into
+// shadow they fall (cheap equivalent of a per-line gradient).
+function formHatch(x,y,w,h,rng,step,angle,ink,lightX,lightY,maxDist,baseOp,swBase) {
+  const rad=angle*Math.PI/180, W=w+h, cx2=x+w/2, cy2=y+h/2;
+  const buckets=['','',''];
+  for(let i=-W;i<W;i+=step+(rng()-0.5)*step*0.3){
+    const x1=cx2+i*Math.cos(rad)-W*Math.sin(rad), y1=cy2+i*Math.sin(rad)+W*Math.cos(rad);
+    const x2=cx2+i*Math.cos(rad)+W*Math.sin(rad), y2=cy2+i*Math.sin(rad)-W*Math.cos(rad);
+    const mx=(x1+x2)/2, my=(y1+y2)/2;
+    const dist=Math.hypot(mx-lightX,my-lightY);
+    const shade=Math.min(1,dist/maxDist); // 0 = lit, 1 = deep shadow
+    const keepP=0.15+shade*0.8; // lit side: sparse. shadow side: near-solid.
+    if(rng()>keepP) continue;
+    const b = shade<0.4 ? 0 : shade<0.7 ? 1 : 2;
+    buckets[b]+=`M${x1.toFixed(1)},${y1.toFixed(1)}L${x2.toFixed(1)},${y2.toFixed(1)}`;
+  }
+  const opac=[baseOp*0.35, baseOp*0.85, Math.min(0.9,baseOp*1.4)];
+  const sw=[swBase*0.8, swBase, swBase*1.15];
+  let out='';
+  for(let b=0;b<3;b++) if(buckets[b]) out+=`<path d="${buckets[b]}" stroke="${ink}" stroke-width="${sw[b].toFixed(2)}" fill="none" opacity="${opac[b].toFixed(2)}"/>`;
+  return out;
+}
+
+// ---------- starburst eye (the signature trait) ----------
+// Wraps an eye's markup in SMIL motion matching its shape. animOpts carries
+// shared timing (blinkDur/Phase, pulseDur/Phase, spinDur/Dir) computed ONCE
+// per piece so the left and right eye animate in sync instead of drifting
+// independently. Returns `inner` unchanged when animation is off.
+function wrapEyeAnim(inner, style, cx, cy, animOpts) {
+  if (!animOpts || !animOpts.animate) return inner;
+  // every eye style also blinks now and then (round eyes already do), so every character feels alive
+  if (style !== 'round') {
+    const { blinkDur, blinkPhase } = animOpts;
+    inner = `<g transform="translate(${cx},${cy})"><animateTransform attributeName="transform" type="scale" additive="sum" values="1,1;1,1;1,0.1;1,1;1,1" keyTimes="0;0.9;0.94;0.98;1" dur="${blinkDur}s" begin="-${blinkPhase}s" repeatCount="indefinite"/><g transform="translate(${-cx},${-cy})">${inner}</g></g>`;
+  }
+  const { blinkDur, blinkPhase, pulseDur, pulsePhase, spinDur, spinDir } = animOpts;
+  if (style === 'spiral') {
+    return `<g><animateTransform attributeName="transform" type="rotate" from="0 ${cx} ${cy}" to="${(spinDir*360).toFixed(0)} ${cx} ${cy}" dur="${spinDur}s" repeatCount="indefinite"/>${inner}</g>`;
+  }
+  if (style === 'round') {
+    // Quick blink (vertical squeeze) with a long pause between — realistic
+    // rhythm rather than a continuous flutter.
+    return `<g transform="translate(${cx},${cy})"><animateTransform attributeName="transform" type="scale" additive="sum" values="1,1;1,1;1,0.08;1,1;1,1" keyTimes="0;0.44;0.5;0.56;1" dur="${blinkDur}s" begin="-${blinkPhase}s" repeatCount="indefinite"/><g transform="translate(${-cx},${-cy})">${inner}</g></g>`;
+  }
+  if (style === 'x_eyes') {
+    return `<g opacity="1"><animate attributeName="opacity" values="1;0.5;1" dur="${pulseDur}s" begin="-${pulsePhase}s" repeatCount="indefinite"/>${inner}</g>`;
+  }
+  // starburst / starburst_lg / hollow_star / hollow_socket: gentle breathing
+  // pulse — suits a glowing/watching look better than a mechanical blink.
+  return `<g transform="translate(${cx},${cy})"><animateTransform attributeName="transform" type="scale" additive="sum" values="1;1.06;1" dur="${pulseDur}s" begin="-${pulsePhase}s" repeatCount="indefinite"/><g transform="translate(${-cx},${-cy})">${inner}</g></g>`;
+}
+
+function starburstEye(cx,cy,r,spikes,eyeColor,eyeGlow,rng,hollow=false,style='starburst',ink='#e8e8e8',animOpts=null) {
+  let out='';
+  const glowR=r+5;
+  out+=`<circle cx="${cx}" cy="${cy}" r="${glowR+3}" fill="${eyeGlow}" opacity="0.15"/>`;
+  out+=`<circle cx="${cx}" cy="${cy}" r="${glowR}" fill="${eyeGlow}" opacity="0.25"/>`;
+  if(style==='spiral'){
+    for(let i=0;i<3;i++){
+      const rr=r*(1-i*0.28);
+      out+=`<path d="${roughEllipse(cx,cy,rr,rr*0.85,rng,14,1)}" fill="none" stroke="${eyeColor}" stroke-width="1.5"/>`;
+    }
+    out+=`<circle cx="${cx}" cy="${cy}" r="${r*0.2}" fill="${eyeColor}"/>`;
+    return wrapEyeAnim(out, style, cx, cy, animOpts);
+  }
+  if(style==='x_eyes'){
+    const w=r*0.9, sw=r*0.38;
+    out+=`<line x1="${(cx-w).toFixed(1)}" y1="${(cy-w).toFixed(1)}" x2="${(cx+w).toFixed(1)}" y2="${(cy+w).toFixed(1)}" stroke="${eyeColor}" stroke-width="${sw.toFixed(1)}" stroke-linecap="round"/>`;
+    out+=`<line x1="${(cx+w).toFixed(1)}" y1="${(cy-w).toFixed(1)}" x2="${(cx-w).toFixed(1)}" y2="${(cy+w).toFixed(1)}" stroke="${eyeColor}" stroke-width="${sw.toFixed(1)}" stroke-linecap="round"/>`;
+    return wrapEyeAnim(out, style, cx, cy, animOpts);
+  }
+  if(style==='round'){
+    // Plain glowing round eye — solid disc with a dark pupil. Always gets an
+    // ink-colored outline: without it, black eyeColor on a dark background
+    // makes the whole eye vanish, since fill alone was the only cue.
+    out+=`<circle cx="${cx}" cy="${cy}" r="${r.toFixed(1)}" fill="${eyeColor}" stroke="${ink}" stroke-width="1.2"/>`;
+    out+=`<circle cx="${cx}" cy="${cy}" r="${(r*0.32).toFixed(1)}" fill="#0a0a0a"/>`;
+    return wrapEyeAnim(out, style, cx, cy, animOpts);
+  }
+  if(style==='hollow_socket'){
+    // Hollow eye socket — a dark pit with an ink outline (so its edge is
+    // always visible against a same-toned background) and an inner highlight
+    // in eyeColor. If eyeColor itself is black, the highlight falls back to
+    // the ink color instead so there's always a visible accent in the socket.
+    const highlight = eyeColor==='#111111' ? ink : eyeColor;
+    out+=`<ellipse cx="${cx}" cy="${(cy+2).toFixed(1)}" rx="${(r+2).toFixed(1)}" ry="${(r+10).toFixed(1)}" fill="#000" stroke="${ink}" stroke-width="1" opacity="0.9"/>`;
+    out+=`<ellipse cx="${cx}" cy="${cy}" rx="${(r-2).toFixed(1)}" ry="${(r+6).toFixed(1)}" fill="#1a1a1a"/>`;
+    out+=`<ellipse cx="${(cx-r*0.2).toFixed(1)}" cy="${(cy-r*0.4).toFixed(1)}" rx="${(r*0.3).toFixed(1)}" ry="${(r*0.4).toFixed(1)}" fill="${highlight}" opacity="0.55"/>`;
+    return wrapEyeAnim(out, style, cx, cy, animOpts);
+  }
+  // starburst: inner circle + radiating spikes
+  const innerR = r*0.38;
+  let stard='';
+  for(let i=0;i<spikes;i++){
+    const a=(Math.PI*2/spikes)*i+(rng()-0.5)*0.12;
+    const outerR=r*(0.85+rng()*0.3);
+    const ax=cx+Math.cos(a)*outerR, ay=cy+Math.sin(a)*outerR;
+    const a2=a+Math.PI/spikes;
+    const bx=cx+Math.cos(a2)*innerR*0.7, by=cy+Math.sin(a2)*innerR*0.7;
+    stard+=`L${ax.toFixed(1)},${ay.toFixed(1)} L${bx.toFixed(1)},${by.toFixed(1)} `;
+  }
+  const firstA=0, firstX=cx+Math.cos(firstA)*r, firstY=cy+Math.sin(firstA)*r;
+  stard=`M${firstX.toFixed(1)},${firstY.toFixed(1)} `+stard+'Z';
+  if(hollow){
+    out+=`<path d="${stard}" fill="none" stroke="${eyeColor}" stroke-width="1.8" stroke-linejoin="round"/>`;
+  } else {
+    out+=`<path d="${stard}" fill="${eyeColor}" stroke="none"/>`;
+  }
+  out+=`<circle cx="${cx}" cy="${cy}" r="${innerR.toFixed(1)}" fill="${eyeColor}"/>`;
+  return wrapEyeAnim(out, style, cx, cy, animOpts);
+}
+
+// ---------- background pattern ----------
+function bgPattern(pattern, bg, rng, ink) {
+  let out='';
+  const W=400,H=480, isDark=bg<'#888888';
+  const dotC=isDark?'#ffffff':'#000000';
+  if(pattern==='dots'){
+    for(let i=0;i<60;i++){
+      const x=rng()*W,y=rng()*H,r=rng()*2+0.4;
+      out+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="${dotC}" opacity="${(rng()*0.25+0.05).toFixed(2)}"/>`;
+    }
+  } else if(pattern==='hatch'){
+    out+=`<path d="${hatchLines(0,0,W,H,rng,12,45)}" stroke="${dotC}" stroke-width="0.5" fill="none" opacity="0.12"/>`;
+  } else if(pattern==='crosshatch'){
+    out+=`<path d="${hatchLines(0,0,W,H,rng,10,45)}" stroke="${dotC}" stroke-width="0.5" fill="none" opacity="0.10"/>`;
+    out+=`<path d="${hatchLines(0,0,W,H,mulberry32(rng()*99999|0),10,135)}" stroke="${dotC}" stroke-width="0.5" fill="none" opacity="0.10"/>`;
+  } else if(pattern==='wash'){
+    for(let i=0;i<8;i++){
+      const x=rng()*W,y=rng()*H,rx=40+rng()*80,ry=20+rng()*50;
+      out+=`<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" fill="${dotC}" opacity="${(rng()*0.12+0.03).toFixed(2)}"/>`;
+    }
+  } else if(pattern==='splatter'){
+    for(let i=0;i<30;i++){
+      const x=rng()*W,y=rng()*H,r=rng()*5+0.5;
+      out+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="${dotC}" opacity="${(rng()*0.4+0.1).toFixed(2)}"/>`;
+    }
+    for(let i=0;i<8;i++){
+      const x=rng()*W,y=rng()*H;
+      out+=`<path d="${roughLine(x,y,x+(rng()-0.5)*60,y+(rng()-0.5)*60,rng,5)}" stroke="${dotC}" stroke-width="${(rng()*2+0.5).toFixed(1)}" fill="none" opacity="${(rng()*0.3+0.05).toFixed(2)}"/>`;
+    }
+  } else if(pattern==='scribble'){
+    for(let i=0;i<6;i++){
+      const x=rng()*W,y=rng()*H;
+      let d=`M${x.toFixed(0)},${y.toFixed(0)}`;
+      for(let j=0;j<8;j++) d+=` L${(x+(rng()-0.5)*80).toFixed(0)},${(y+(rng()-0.5)*80).toFixed(0)}`;
+      out+=`<path d="${d}" stroke="${dotC}" stroke-width="0.6" fill="none" opacity="0.15"/>`;
+    }
+  } else if(pattern==='stars'){
+    // Sparse, elegant starfield: a handful of small 4-point sparkle marks
+    // plus a light scatter of plain dots. Deliberately minimal compared to
+    // 'splatter'/'chaos' — this is meant to read as a clean night sky, not noise.
+    const sparkleCount=4+Math.floor(rng()*3);
+    for(let i=0;i<sparkleCount;i++){
+      const x=rng()*W, y=rng()*H*0.9, s=2.5+rng()*3;
+      out+=`<path d="M${x.toFixed(1)} ${(y-s).toFixed(1)} L${(x+s*0.28).toFixed(1)} ${(y-s*0.28).toFixed(1)} L${(x+s).toFixed(1)} ${y.toFixed(1)} L${(x+s*0.28).toFixed(1)} ${(y+s*0.28).toFixed(1)} L${x.toFixed(1)} ${(y+s).toFixed(1)} L${(x-s*0.28).toFixed(1)} ${(y+s*0.28).toFixed(1)} L${(x-s).toFixed(1)} ${y.toFixed(1)} L${(x-s*0.28).toFixed(1)} ${(y-s*0.28).toFixed(1)} Z" fill="${dotC}" opacity="${(0.55+rng()*0.35).toFixed(2)}"/>`;
+    }
+    const dotCount=10+Math.floor(rng()*10);
+    for(let i=0;i<dotCount;i++){
+      const x=rng()*W, y=rng()*H;
+      out+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(0.5+rng()*0.7).toFixed(1)}" fill="${dotC}" opacity="${(0.3+rng()*0.35).toFixed(2)}"/>`;
+    }
+  } else if(pattern==='red_stars'){
+    // Same sparse starfield layout as 'stars', but the sparkle marks render
+    // in red instead of the standard contrast color — the plain scatter dots
+    // stay neutral so the red sparkles read as the accent, not the whole sky.
+    const redC='#e63e3e';
+    const sparkleCount=4+Math.floor(rng()*3);
+    for(let i=0;i<sparkleCount;i++){
+      const x=rng()*W, y=rng()*H*0.9, s=2.5+rng()*3;
+      out+=`<path d="M${x.toFixed(1)} ${(y-s).toFixed(1)} L${(x+s*0.28).toFixed(1)} ${(y-s*0.28).toFixed(1)} L${(x+s).toFixed(1)} ${y.toFixed(1)} L${(x+s*0.28).toFixed(1)} ${(y+s*0.28).toFixed(1)} L${x.toFixed(1)} ${(y+s).toFixed(1)} L${(x-s*0.28).toFixed(1)} ${(y+s*0.28).toFixed(1)} L${(x-s).toFixed(1)} ${y.toFixed(1)} L${(x-s*0.28).toFixed(1)} ${(y-s*0.28).toFixed(1)} Z" fill="${redC}" opacity="${(0.6+rng()*0.35).toFixed(2)}"/>`;
+    }
+    const dotCount=10+Math.floor(rng()*10);
+    for(let i=0;i<dotCount;i++){
+      const x=rng()*W, y=rng()*H;
+      out+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(0.5+rng()*0.7).toFixed(1)}" fill="${dotC}" opacity="${(0.3+rng()*0.35).toFixed(2)}"/>`;
+    }
+  } else if(pattern==='chaos'){
+    for(let i=0;i<20;i++){
+      const x=rng()*W,y=rng()*H;
+      let d=`M${x.toFixed(0)},${y.toFixed(0)}`;
+      for(let j=0;j<12;j++) d+=` L${(rng()*W).toFixed(0)},${(rng()*H).toFixed(0)}`;
+      out+=`<path d="${d}" stroke="${dotC}" stroke-width="${(rng()*1.5+0.3).toFixed(1)}" fill="none" opacity="${(rng()*0.18+0.04).toFixed(2)}"/>`;
+    }
+  }
+  return out;
+}
+
+// ---------- hair markup ----------
+function hairMarkup(style,cx,cy,headRx,headRy,ink,rng) {
+  let out='';
+  if(style==='spiky'){
+    const count=5+Math.floor(rng()*4);
+    for(let i=0;i<count;i++){
+      const a=-Math.PI+(i/(count-1))*Math.PI;
+      const len=28+rng()*22;
+      const bx=cx+Math.cos(a)*headRx*0.85, by=cy+Math.sin(a)*headRy*0.85;
+      const tx=bx+Math.cos(a)*len+(rng()-0.5)*8, ty=by+Math.sin(a)*len-(rng()-0.5)*6;
+      const lx=bx+Math.cos(a-0.18)*(len*0.5), ly=by+Math.sin(a-0.18)*(len*0.5);
+      const rx2=bx+Math.cos(a+0.18)*(len*0.5), ry2=by+Math.sin(a+0.18)*(len*0.5);
+      out+=`<path d="M${lx.toFixed(1)},${ly.toFixed(1)} L${tx.toFixed(1)},${ty.toFixed(1)} L${rx2.toFixed(1)},${ry2.toFixed(1)}" fill="${ink}" stroke="${ink}" stroke-width="0.8" stroke-linejoin="round"/>`;
+    }
+  } else if(style==='mohawk'){
+    // v3.3: a real mohawk — a fan of 5-7 spikes rising from a strip along the crown (tallest in the
+    // middle), with a few inked strands inside, instead of one lonely triangle
+    const n=5+Math.floor(rng()*3), half=headRx*0.3, base=cy-headRy+6, tall=42+rng()*16;
+    let d=`M${(cx-half-4).toFixed(1)},${(base+6).toFixed(1)}`;
+    for(let i=0;i<n;i++){
+      const t=n===1?0:(i/(n-1))*2-1;                       // -1 .. 1 across the crown
+      const bx=cx+t*half, fan=t*0.5;                        // spikes lean outward a little
+      const h=tall*(1-0.45*t*t)*(0.85+rng()*0.3);
+      const tx=bx+Math.sin(fan)*h, ty=base-Math.cos(fan)*h;
+      const bw=half/(n-1)*0.95;
+      d+=` L${(bx-bw).toFixed(1)},${(base+1).toFixed(1)} L${tx.toFixed(1)},${ty.toFixed(1)} L${(bx+bw).toFixed(1)},${(base+1).toFixed(1)}`;
+    }
+    d+=` L${(cx+half+4).toFixed(1)},${(base+6).toFixed(1)} Z`;
+    out+=`<path d="${d}" fill="${ink}" stroke="${ink}" stroke-width="1.5" stroke-linejoin="round"/>`;
+    const st=shadeColor(ink, ink==='#e8e8e8' ? -45 : 45);
+    for(let i=0;i<n-1;i++){ const x=cx+((i+0.5)/(n-1)*2-1)*half*0.8; out+=`<path d="M${x.toFixed(1)},${(base-2).toFixed(1)} L${(x+(x-cx)*0.25).toFixed(1)},${(base-tall*0.45).toFixed(1)}" stroke="${st}" stroke-width="1.2" opacity="0.7"/>`; }
+  } else if(style==='short_messy'){
+    for(let i=0;i<16;i++){
+      const a=-Math.PI+(i/15)*Math.PI;
+      const r1=headRx*0.9, r2=r1+12+rng()*12;
+      out+=`<path d="${roughLine(cx+Math.cos(a)*r1,cy+Math.sin(a)*r1,cx+Math.cos(a)*r2,cy+Math.sin(a)*r2-4,rng,3)}" stroke="${ink}" stroke-width="${(0.9+rng()*0.8).toFixed(1)}" fill="none"/>`;
+    }
+  } else if(style==='long_wild'){
+    [[-1,1],[1,1]].forEach(([side])=>{
+      const rx2=cx+side*(headRx-4);
+      for(let i=0;i<4;i++){
+        const startY=cy-headRy*0.4+i*20;
+        const endX=rx2+side*(30+rng()*30), endY=startY+80+rng()*60;
+        out+=`<path d="M${rx2.toFixed(1)},${startY.toFixed(1)} Q${(rx2+side*(20+rng()*20)).toFixed(1)},${(startY+40+rng()*20).toFixed(1)} ${endX.toFixed(1)},${endY.toFixed(1)}" stroke="${ink}" stroke-width="${(1+rng()*0.8).toFixed(1)}" fill="none"/>`;
+      }
+    });
+    // top mass
+    for(let i=0;i<10;i++){
+      const a=-Math.PI+(i/9)*Math.PI;
+      const r=headRx+8+rng()*16;
+      out+=`<path d="${roughLine(cx+Math.cos(a)*(headRx-4),cy+Math.sin(a)*(headRy-4),cx+Math.cos(a)*r,cy+Math.sin(a)*r-8,rng,4)}" stroke="${ink}" stroke-width="1.2" fill="none"/>`;
+    }
+  } else if(style==='dreads'){
+    const count=6+Math.floor(rng()*4);
+    for(let i=0;i<count;i++){
+      const a=-Math.PI*0.7+(i/(count-1))*Math.PI*1.2;
+      const len=50+rng()*60;
+      const bx=cx+Math.cos(a)*headRx*0.7, by=cy+Math.sin(a)*headRy*0.7-10;
+      const tx=bx+Math.cos(a)*len+(rng()-0.5)*12;
+      const ty=by+len*0.8+(rng()-0.5)*10;
+      const w=4+rng()*3, qx=bx+(rng()-0.5)*20, qy=by+len*0.4;
+      // a strand that would cross the mouth or hang below the chin is left out entirely (cutting it
+      // with a mask left stubs and stray dots); rng draws are unchanged so other strands stay put
+      const at=(t)=>[(1-t)*(1-t)*bx+2*(1-t)*t*qx+t*t*tx,(1-t)*(1-t)*by+2*(1-t)*t*qy+t*t*ty];
+      let ok=true;
+      for(let k=0;k<=20&&ok;k++){ const [x,y]=at(k/20);
+        if(((x-cx)/46)**2+((y-(cy+47))/28)**2<1 || (y>cy+headRy+2 && Math.abs(x-cx)<headRx*1.4)) ok=false; }
+      const marks=[];
+      for(let j=1;j<4;j++){ const [mx,my]=at(j*0.22); marks.push(`<path d="${roughLine(mx-w*0.4,my,mx+w*0.4,my,rng,0.5)}" stroke="${ink}" stroke-width="0.6" fill="none" opacity="0.5"/>`); }
+      if(!ok) continue;
+      out+=`<path d="M${bx.toFixed(1)},${by.toFixed(1)} Q${qx.toFixed(1)},${qy.toFixed(1)} ${tx.toFixed(1)},${ty.toFixed(1)}" stroke="${ink}" stroke-width="${w.toFixed(1)}" fill="none" stroke-linecap="round"/>`+marks.join('');
+    }
+  } else if(style==='bush'){
+    for(let i=0;i<22;i++){
+      const a=-Math.PI+(i/21)*Math.PI;
+      const r=headRx*(0.85+rng()*0.5);
+      out+=`<path d="${roughLine(cx+Math.cos(a)*headRx*0.75,cy+Math.sin(a)*headRy*0.75,cx+Math.cos(a)*r,cy+Math.sin(a)*r-6,rng,3)}" stroke="${ink}" stroke-width="${(0.8+rng()*1).toFixed(1)}" fill="none"/>`;
+    }
+  } else if(style==='bandana'){
+    out+=`<path d="M${(cx-headRx-2).toFixed(0)},${(cy-headRy*0.3).toFixed(0)} Q${cx},${(cy-headRy*1.2).toFixed(0)} ${(cx+headRx+2).toFixed(0)},${(cy-headRy*0.3).toFixed(0)}" stroke="${ink}" stroke-width="8" fill="none" stroke-linecap="round"/>`;
+    // knot
+    out+=`<path d="${roughEllipse(cx+headRx+6,cy-headRy*0.3,8,6,rng,10,1)}" fill="${ink}"/>`;
+  } else if(style==='horns' || style==='horns_red'){
+    const hornColor = style==='horns_red' ? '#e63e3e' : ink;
+    [[-1,1],[1,1]].forEach(([side])=>{
+      const bx=cx+side*headRx*0.5, by=cy-headRy*0.7;
+      out+=`<path d="M${(bx-6*side+(rng()-0.5)*2).toFixed(1)},${by.toFixed(1)} L${(bx+side*(14+rng()*8)).toFixed(1)},${(by-30-rng()*20).toFixed(1)} L${(bx+10*side+(rng()-0.5)*2).toFixed(1)},${by.toFixed(1)}" fill="${hornColor}" stroke="${hornColor}" stroke-width="1"/>`;
+    });
+  } else if(style==='tentacles'){
+    const count=5+Math.floor(rng()*4);
+    for(let i=0;i<count;i++){
+      const a=-Math.PI+(i/(count-1))*Math.PI*1.1;
+      const len=40+rng()*50;
+      const bx=cx+Math.cos(a)*headRx*0.8, by=cy+Math.sin(a)*headRy*0.8;
+      let d=`M${bx.toFixed(1)},${by.toFixed(1)}`;
+      let px=bx,py=by;
+      for(let s=0;s<5;s++){
+        px+=Math.cos(a)*len*0.2+(rng()-0.5)*18;
+        py+=Math.sin(a)*len*0.2-8+(rng()-0.5)*10;
+        d+=` L${px.toFixed(1)},${py.toFixed(1)}`;
+      }
+      out+=`<path d="${d}" stroke="${ink}" stroke-width="${(3-i*0.3).toFixed(1)}" fill="none" stroke-linecap="round"/>`;
+      // suckers
+      for(let s=0;s<3;s++){
+        const t=0.3+s*0.25;
+        const sx2=bx+Math.cos(a)*len*t+(rng()-0.5)*8;
+        const sy2=by+Math.sin(a)*len*t-s*8+(rng()-0.5)*6;
+        out+=`<circle cx="${sx2.toFixed(1)}" cy="${sy2.toFixed(1)}" r="${(2+rng()*1.5).toFixed(1)}" fill="none" stroke="${ink}" stroke-width="0.8"/>`;
+      }
+    }
+  }
+  return out;
+}
+
+// ---------- clothing markup ----------
+function clothingMarkup(style,cx,cy,headRy,ink,eyeHex,rng,bgHex) {
+  // A "_classic" suffix selects the original pre-rework straight-line
+  // primitives instead of the smoothed organic ones; the underlying shape
+  // logic per style is identical either way.
+  const classic = style.endsWith('_classic');
+  const baseStyle = classic ? style.slice(0, -'_classic'.length) : style;
+  const rp = classic ? roughPathClassic : roughPath;
+  const rl = classic ? roughLineClassic : roughLine;
+  const rr = classic ? roughRectClassic : roughRect;
+  const neckX=cx, neckY=cy+headRy-4;
+  const bw=140, bh=110, bx=cx-bw/2, by=neckY+30;
+  let out='';
+  if(baseStyle==='none') {
+    out+=`<path d="${rl(cx-14,neckY,cx-14,neckY+28,rng,1)}" stroke="${ink}" stroke-width="2" fill="none"/>`;
+    out+=`<path d="${rl(cx+14,neckY,cx+14,neckY+28,rng,1)}" stroke="${ink}" stroke-width="2" fill="none"/>`;
+    return out;
+  }
+  // neck always
+  out+=`<path d="${rr(cx-14,neckY,28,32,rng,1)}" fill="none" stroke="${ink}" stroke-width="2"/>`;
+  if(baseStyle==='tshirt'){
+    out+=`<path d="${rp([[bx-20,by],[bx+bw+20,by],[bx+bw,by+bh],[bx,by+bh]],rng,2)}" fill="none" stroke="${ink}" stroke-width="2"/>`;
+    // sleeves
+    out+=`<path d="M${(bx-20).toFixed(0)},${by} L${(bx-50+(rng()-0.5)*4).toFixed(0)},${(by+40+(rng()-0.5)*4).toFixed(0)} L${(bx+10).toFixed(0)},${(by+50).toFixed(0)}" stroke="${ink}" stroke-width="2" fill="none"/>`;
+    out+=`<path d="M${(bx+bw+20).toFixed(0)},${by} L${(bx+bw+50+(rng()-0.5)*4).toFixed(0)},${(by+40+(rng()-0.5)*4).toFixed(0)} L${(bx+bw-10).toFixed(0)},${(by+50).toFixed(0)}" stroke="${ink}" stroke-width="2" fill="none"/>`;
+  } else if(baseStyle==='collar'){
+    // Was two independently-jittered shapes (a straight V-notch line drawn
+    // separately from the torso rect) whose edges were meant to meet at the
+    // same seam but never quite matched — the small mismatch crossed itself
+    // and read as a tangled knot at the shoulders. One continuous jittered
+    // outline (torso + V-neck cut in a single path) fixes that at the root.
+    // Applies to both the classic and organic variants — this was a logic
+    // bug, not a stylistic difference between the two renderers.
+    const cbx=cx-60, cbw=120, cby=neckY+28, cbh=bh*0.8;
+    out+=`<path d="${rp([
+      [cbx,cby],[cx-24,cby],[cx,cby+30],[cx+24,cby],[cbx+cbw,cby],
+      [cbx+cbw,cby+cbh],[cbx,cby+cbh]
+    ],rng,2)}" fill="none" stroke="${ink}" stroke-width="2"/>`;
+  } else if(baseStyle==='scarf'){
+    // Was band + tail only, with no torso beneath — every other clothing
+    // option draws a body outline first, so a scarf piece looked cut off at
+    // the neck (floating over nothing) instead of like a scarf worn over a
+    // body. Add a plain torso outline first, same footprint as the other
+    // styles, then layer the scarf on top of it as before. Applies to both
+    // variants — this was a missing-body bug, not a stylistic difference.
+    out+=`<path d="${rp([[bx-10,by],[bx+bw+10,by],[bx+bw,by+bh],[bx,by+bh]],rng,2)}" fill="none" stroke="${ink}" stroke-width="2"/>`;
+    out+=`<path d="M${(cx-headRy*0.7).toFixed(0)},${(neckY+8).toFixed(0)} Q${cx},${(neckY+30).toFixed(0)} ${(cx+headRy*0.7).toFixed(0)},${(neckY+8).toFixed(0)}" stroke="${ink}" stroke-width="14" fill="none" stroke-linecap="round" opacity="0.85"/>`;
+    // stripes — always shaded darker/lighter than `ink` itself (never a fixed
+    // "white") so they stay visible whether the scarf is light or dark ink.
+    const stripeCol = shadeColor(ink, ink==='#e8e8e8' ? -35 : 35);
+    for(let i=0;i<5;i++){
+      const y2=neckY+8+i*3;
+      out+=`<path d="${rl(cx-headRy*0.65,y2,cx+headRy*0.65,y2,rng,1)}" stroke="${stripeCol}" stroke-width="1" fill="none" opacity="0.4"/>`;
+    }
+    // tail
+    out+=`<path d="M${(cx+headRy*0.6).toFixed(0)},${(neckY+8).toFixed(0)} Q${(cx+headRy+20+(rng()-0.5)*10).toFixed(0)},${(neckY+50).toFixed(0)} ${(cx+headRy+10+(rng()-0.5)*10).toFixed(0)},${(neckY+90).toFixed(0)}" stroke="${ink}" stroke-width="12" fill="none" stroke-linecap="round"/>`;
+  } else if(baseStyle==='suit'){
+    out+=`<path d="${rp([[bx,by],[bx+bw,by],[bx+bw+20,by+bh],[bx-20,by+bh]],rng,2)}" fill="none" stroke="${ink}" stroke-width="2"/>`;
+    out+=`<path d="${rl(cx-16,neckY+28,cx-30,by+bh,rng,3)}" stroke="${ink}" stroke-width="3" fill="none"/>`;
+    out+=`<path d="${rl(cx+16,neckY+28,cx+30,by+bh,rng,3)}" stroke="${ink}" stroke-width="3" fill="none"/>`;
+    // tie
+    out+=`<path d="M${(cx-8).toFixed(0)},${(neckY+30).toFixed(0)} L${cx},${(neckY+70+(rng()-0.5)*6).toFixed(0)} L${(cx+8).toFixed(0)},${(neckY+30).toFixed(0)}" fill="${ink}"/>`;
+  } else if(baseStyle==='tank'){
+    out+=`<path d="${rp([[bx+20,by],[bx+bw-20,by],[bx+bw,by+bh],[bx,by+bh]],rng,2)}" fill="none" stroke="${ink}" stroke-width="2"/>`;
+  } else if(baseStyle==='chains'){
+    // eyeHex gives the chain an accent tied to the character's eyes, but if
+    // that color is too close in brightness to the background (e.g. black
+    // eyeColor on a black background), the chain nearly vanishes. Fall back
+    // to the contrast ink color in that case.
+    const bgLuma = bgHex ? hexLuma(bgHex) : 0;
+    const eyeLuma = hexLuma(eyeHex);
+    const chainColor = Math.abs(bgLuma - eyeLuma) < 60 ? ink : eyeHex;
+    out+=`<path d="${rr(bx+10,by,bw-20,bh,rng,2)}" fill="none" stroke="${ink}" stroke-width="2"/>`;
+    for(let i=0;i<3;i++){
+      const cy2=neckY+20+i*14;
+      out+=`<path d="${rl(cx-40,cy2,cx+40,cy2+(rng()-0.5)*4,rng,2)}" stroke="${chainColor}" stroke-width="2.5" fill="none" opacity="0.8"/>`;
+      for(let j=-3;j<=3;j++){
+        out+=`<circle cx="${(cx+j*13+(rng()-0.5)*2).toFixed(0)}" cy="${(cy2+(rng()-0.5)*2).toFixed(0)}" r="3" fill="none" stroke="${chainColor}" stroke-width="1.2"/>`;
+      }
+    }
+  } else if(baseStyle==='armor'){
+    out+=`<path d="${rp([[bx-10,by],[bx+bw+10,by],[bx+bw+20,by+bh],[bx-20,by+bh]],rng,1.5)}" fill="none" stroke="${ink}" stroke-width="2.5"/>`;
+    out+=`<path d="${rp([[bx+14,by+10],[bx+bw-14,by+10],[bx+bw-4,by+bh*0.6],[cx,by+bh*0.7],[bx+4,by+bh*0.6]],rng,2)}" fill="none" stroke="${ink}" stroke-width="2"/>`;
+    for(let i=0;i<4;i++){
+      out+=`<path d="${rl(bx+14,by+22+i*14,bx+bw-14,by+22+i*14,rng,2)}" stroke="${ink}" stroke-width="1" fill="none"/>`;
+    }
+  }
+  return out;
+}
+
+// ---------- accessory markup ----------
+// Leftmost x of the drawn head outline at height y: the bezier outline is flattened
+// into a fine polyline and intersected exactly with the horizontal line at y.
+function headLeftX(d,y,cx){
+  if(!d) return null;
+  const segs=d.match(/[MC][^MCZ]*/g)||[]; const pts=[]; let px=0,py=0;
+  for(const sg of segs){ const n=sg.slice(1).split(/[ ,]+/).filter(Boolean).map(Number);
+    if(sg[0]==='M'){px=n[0];py=n[1];pts.push([px,py]);continue;}
+    for(let k=1;k<=40;k++){const t=k/40,u=1-t;
+      pts.push([u*u*u*px+3*u*u*t*n[0]+3*u*t*t*n[2]+t*t*t*n[4], u*u*u*py+3*u*u*t*n[1]+3*u*t*t*n[3]+t*t*t*n[5]]);}
+    px=n[4];py=n[5]; }
+  let best=null;
+  for(let k=1;k<pts.length;k++){const [x1,y1]=pts[k-1],[x2,y2]=pts[k];
+    if((y1-y)*(y2-y)>0||y1===y2) continue;
+    const x=x1+(x2-x1)*(y-y1)/(y2-y1);
+    if(x<cx&&(best===null||x<best)) best=x; }
+  return best;
+}
+function accessoryMarkup(style,cx,cy,eyeL,eyeR,eyeY,eyeR2,ink,eyeHex,rng,headRy,hairId,isOneOfOne,bgHex,clothingId,headPath) {
+  let out='';
+  // jewellery is metal, never the eye/accent colour that also rims the head and body:
+  // gold, or silver when the accent itself is gold-ish (orange eyes)
+  const silver = /^#f7|^#ff/i.test(eyeHex) && eyeHex.toLowerCase()!=='#ffffff';
+  // polished metal: a bright-to-deep gradient with a hot highlight band, like real gold (or silver)
+  const gid = (silver ? 'jSv' : 'jGd') + Math.round(cx) + '_' + Math.round(cy);
+  const stops = silver
+    ? [['0','#ffffff'],['0.35','#e4e9ee'],['0.55','#a9b2bc'],['0.78','#f4f6f8'],['1','#6f7882']]
+    : [['0','#fff6c8'],['0.3','#ffd84a'],['0.55','#c8900f'],['0.78','#ffe27a'],['1','#7a4c00']];
+  const jewelDefs = `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="1">${stops.map(([o,c])=>`<stop offset="${o}" stop-color="${c}"/>`).join('')}</linearGradient></defs>`;
+  const metal = `url(#${gid})`;
+  if(style==='glasses'){
+    [[eyeL,eyeY],[eyeR,eyeY]].forEach(([gx,gy])=>{
+      out+=`<path d="${roughEllipse(gx,gy,eyeR2+5,eyeR2+4,rng,14,1)}" fill="none" stroke="${ink}" stroke-width="2"/>`;
+    });
+    out+=`<path d="${roughLine(eyeL+eyeR2+5,eyeY,eyeR-eyeR2-5,eyeY,rng,1)}" stroke="${ink}" stroke-width="1.8" fill="none"/>`;
+    out+=`<path d="${roughLine(eyeL-eyeR2-5,eyeY,eyeL-eyeR2-20+(rng()-0.5)*4,eyeY+(rng()-0.5)*4,rng,1)}" stroke="${ink}" stroke-width="1.5" fill="none"/>`;
+    out+=`<path d="${roughLine(eyeR+eyeR2+5,eyeY,eyeR+eyeR2+20+(rng()-0.5)*4,eyeY+(rng()-0.5)*4,rng,1)}" stroke="${ink}" stroke-width="1.5" fill="none"/>`;
+  } else if(style==='scar'){
+    const sx=cx+(rng()-0.5)*40, sy=cy-10;
+    out+=`<path d="${roughLine(sx,sy-16,sx+(rng()-0.5)*6,sy+18,rng,2)}" stroke="${ink}" stroke-width="2" fill="none" opacity="0.85"/>`;
+    for(let i=0;i<5;i++){
+      const stitchy=sy-14+i*7+(rng()-0.5)*2;
+      out+=`<path d="${roughLine(sx-4,stitchy,sx+4,stitchy,rng,0.5)}" stroke="${ink}" stroke-width="0.8" fill="none"/>`;
+    }
+  } else if(style==='earring'){
+    // hung from the head outline as actually drawn: the hoop's inner side just touches the
+    // left edge at ear height on every head shape (a fixed cx-70 floated beside narrow heads
+    // and sat on/inside the line of wide ones). Same two rng draws as before.
+    const ey=cy+22+(rng()-0.5)*6, dy2=(rng()-0.5)*4;
+    const ex=(headLeftX(headPath,ey,cx)??(cx-70))-8; // hoop just outside the face line, its edge touching it (attached, never inside)
+    out+=`<circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="5" fill="none" stroke="${metal}" stroke-width="2"/>`;
+    out+=`<circle cx="${ex.toFixed(1)}" cy="${(ey+14+dy2).toFixed(1)}" r="3" fill="${metal}"/>`;
+  } else if(style==='stud'||style==='double_hoop'||style==='cross_earring'){
+    // the other earring styles hang from the same exact outline point as the hoop
+    const ey=cy+22+(rng()-0.5)*6, dy2=(rng()-0.5)*4;
+    const edge=headLeftX(headPath,ey,cx)??(cx-70);
+    if(style==='stud'){
+      // a single gem stud tucked right against the outline, with a glint
+      const sx=edge-7.5; // sits against the outside of the face line
+      out+=`<circle cx="${sx.toFixed(1)}" cy="${ey.toFixed(1)}" r="4.6" fill="${metal}" stroke="${ink}" stroke-width="1.4"/>`;
+      out+=`<circle cx="${(sx-1.5).toFixed(1)}" cy="${(ey-1.6).toFixed(1)}" r="1.3" fill="#ffffff" opacity="0.85"/>`;
+    } else if(style==='double_hoop'){
+      // two hoops up the lobe: a bigger one at ear height and a smaller one just above it
+      out+=`<circle cx="${(edge-9).toFixed(1)}" cy="${(ey+2).toFixed(1)}" r="6" fill="none" stroke="${metal}" stroke-width="2"/>`;
+      out+=`<circle cx="${(edge-7).toFixed(1)}" cy="${(ey-11+dy2*0.5).toFixed(1)}" r="4" fill="none" stroke="${metal}" stroke-width="1.8"/>`;
+    } else {
+      // small ring with a dangling cross
+      const rx=edge-6, top=ey+3;
+      out+=`<circle cx="${rx.toFixed(1)}" cy="${ey.toFixed(1)}" r="3.2" fill="none" stroke="${metal}" stroke-width="1.8"/>`;
+      out+=`<path d="M${rx.toFixed(1)},${top.toFixed(1)} L${rx.toFixed(1)},${(top+20+dy2*0.5).toFixed(1)} M${(rx-5.5).toFixed(1)},${(top+7).toFixed(1)} L${(rx+5.5).toFixed(1)},${(top+7).toFixed(1)}" stroke="${metal}" stroke-width="2.6" stroke-linecap="square" fill="none"/>`;
+    }
+  } else if(style==='nose_ring'){
+    out+=`<path d="${roughEllipse(cx,cy+28,8,5,rng,10,0.8)}" fill="none" stroke="${metal}" stroke-width="2"/>`;
+  } else if(style==='tattoo_face'){
+    // abstract tribal mark — a small cluster of angular ink strokes, no symbols
+    const tx=cx+(rng()-0.5)*30, ty=cy+(rng()-0.5)*20;
+    const armCount=3+Math.floor(rng()*3);
+    for(let i=0;i<armCount;i++){
+      const a=(Math.PI*2/armCount)*i+(rng()-0.5)*0.4;
+      const len=6+rng()*8;
+      out+=`<path d="${roughLine(tx,ty,tx+Math.cos(a)*len,ty+Math.sin(a)*len,rng,1)}" stroke="${ink}" stroke-width="1" fill="none" opacity="0.5"/>`;
+    }
+    out+=`<circle cx="${tx.toFixed(0)}" cy="${ty.toFixed(0)}" r="1.5" fill="${ink}" opacity="0.5"/>`;
+    // additional marks
+    for(let i=0;i<3;i++){
+      out+=`<path d="${roughLine(cx+(rng()-0.5)*50,cy+(rng()-0.5)*40,cx+(rng()-0.5)*50,cy+(rng()-0.5)*40,rng,15)}" stroke="${ink}" stroke-width="0.7" fill="none" opacity="0.3"/>`;
+    }
+  } else if(style==='graffiti_tag'){
+    // Text color: red is 1/1-exclusive (20% chance, only rollable when
+    // isOneOfOne). Everyone else splits between chain color (bitcoin/eth,
+    // picked independently of the UI chain toggle) and the piece's own ink.
+    const bucket=rng();
+    let textColor=ink;
+    if(isOneOfOne && bucket<0.2) textColor='#e63e3e';
+    else if(bucket<0.4) textColor=rng()<0.5?'#f7931a':'#627eea';
+    // Hard contrast safety net: whatever bucket fired, check the result
+    // against the ACTUAL background brightness and force it to the correct
+    // contrasting ink color if it would wash out (e.g. light text on a
+    // light/white background never happens, regardless of which color path
+    // produced it).
+    if (bgHex) {
+      const bgLuma = hexLuma(bgHex), txtLuma = hexLuma(textColor);
+      const bgIsLight = bgLuma > 140;
+      if (bgIsLight && txtLuma > 140) textColor = '#111111';
+      else if (!bgIsLight && txtLuma < 90) textColor = '#e8e8e8';
+    }
+    // Top-of-head placement is allowed, but only for hairstyles where the
+    // dead-center zone above the head is actually clear. 'none' has no hair
+    // at all; 'horns' sit at ±0.5*headRx leaving the center gap open. Every
+    // other style (mohawk, spiky, cap, bandana, etc.) covers that zone to
+    // varying degrees, so those fall back to the neck/collar placement that
+    // fixed the original overlap bug.
+    const TOP_SAFE_HAIR=['none','horns','horns_red'];
+    let tx, ty, rot;
+    if(TOP_SAFE_HAIR.includes(hairId)){
+      tx=cx+(rng()-0.5)*8;
+      ty=cy-(headRy||80)-18+(rng()-0.5)*6;
+      rot=(rng()-0.5)*10;
+    } else {
+      tx=cx+(rng()-0.5)*8;
+      // chains clothing draws its last decorative row at roughly cy+headRy+44,
+      // right where the tag used to land — push it lower to clear that row.
+      const clearance = (clothingId==='chains' || clothingId==='chains_classic') ? 78 : 46;
+      ty=cy+(headRy||80)+clearance+(rng()-0.5)*8;
+      rot=(rng()-0.5)*8;
+    }
+    // lettering itself is drawn scattered in the sky by renderFromTraits (see skyTags)
+  }
+  if(/earring|stud|double_hoop|nose_ring/.test(style)){
+    const key=out.replace(/(stroke|fill)="(?:#(?!ffffff)[0-9a-f]{6}|url\(#[^)]*\))"/gi,(m,k)=>k+'="'+(bgHex&&hexLuma(bgHex)<90?'#000000':'#1a1a1a')+'"')
+      .replace(/stroke-width="([\d.]+)"/g,(m,w)=>'stroke-width="'+(+w+2.2).toFixed(1)+'"')
+      .replace(/fill="#ffffff"[^/]*\/>/g,'/>');
+    // small specular glints on the metal
+    const glints=[...out.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)" fill="none" stroke="url/g)].map(m=>`<circle cx="${(+m[1]-(+m[3])*0.55).toFixed(1)}" cy="${(+m[2]-(+m[3])*0.6).toFixed(1)}" r="1.1" fill="#ffffff" opacity="0.9"/>`).join('');
+    out=jewelDefs+'<g opacity="0.85">'+key+'</g>'+out+glints;
+  }
+  return out;
+}
+
+// ---------- face expression modifier ----------
+// Brows are centred over each eye (lx / rx) and sit on browY, a short fixed gap above the top of that eye style
+// (they used to sit at a fixed cx±30, off-centre on most heads, and well above the eyes).
+function expressionMod(expr,lx,rx,eyeY,browY,ink,rng) {
+  let out='';
+  const f=(v)=>v.toFixed(0);
+  if(expr==='menacing'){
+    // heavy brow lines, slanting down toward the nose
+    [[lx,1],[rx,-1]].forEach(([bx,dir])=>{
+      out+=`<path d="${roughLine(bx-12,browY-3*dir,bx+12,browY+3*dir,rng,2)}" stroke="${ink}" stroke-width="2.5" fill="none"/>`;
+    });
+  } else if(expr==='angry'){
+    [[lx,1],[rx,-1]].forEach(([bx,dir])=>{
+      out+=`<path d="${roughLine(bx-12,browY-4*dir,bx+12,browY+4*dir,rng,2)}" stroke="${ink}" stroke-width="3" fill="none"/>`;
+    });
+    // forehead vein, centred between the eyes
+    const mx=(lx+rx)/2;
+    out+=`<path d="M${f(mx-4)},${f(browY-16)} Q${f(mx+8+(rng()-0.5)*4)},${f(browY-6)} ${f(mx+2)},${f(browY+2)}" stroke="${ink}" stroke-width="1.5" fill="none"/>`;
+  } else if(expr==='dead'){
+    // drooping lids across the eyes
+    [lx,rx].forEach((bx)=>{
+      out+=`<path d="${roughLine(bx-10,eyeY-8,bx+10,eyeY+2,rng,1)}" stroke="${ink}" stroke-width="1.8" fill="none" opacity="0.6"/>`;
+    });
+  } else if(expr==='ecstatic'){
+    // arched brows, raised a little
+    [lx,rx].forEach((bx)=>{
+      out+=`<path d="M${f(bx-12)},${f(browY)} Q${f(bx)},${f(browY-12)} ${f(bx+12)},${f(browY)}" stroke="${ink}" stroke-width="2" fill="none"/>`;
+    });
+  } else if(expr==='goofy'){
+    // one brow level, the other raised
+    out+=`<path d="${roughLine(lx-12,browY+2,lx+12,browY-2,rng,2)}" stroke="${ink}" stroke-width="2" fill="none"/>`;
+    out+=`<path d="${roughLine(rx-12,browY-8,rx+12,browY-4,rng,2)}" stroke="${ink}" stroke-width="2" fill="none"/>`;
+  } else {
+    // neutral brows
+    [lx,rx].forEach((bx)=>{
+      out+=`<path d="${roughLine(bx-12,browY,bx+12,browY,rng,1)}" stroke="${ink}" stroke-width="2" fill="none"/>`;
+    });
+  }
+  return out;
+}
+
+
+// animate only: brows come alive - they lift, hold, settle, and give a small twitch later in the cycle.
+// Timing comes from its own seeded stream, so stills and every other animation stay exactly the same.
+function liveBrows(markup, r, amp) {
+  const dur = (5 + r() * 3).toFixed(2), at = (r() * 5).toFixed(2), a = amp.toFixed(1), t = (amp * 0.4).toFixed(1);
+  return '<g><animateTransform attributeName="transform" type="translate" values="0 0;0 0;0 -' + a + ';0 -' + a + ';0 0;0 0;0 -' + t + ';0 0;0 0" keyTimes="0;0.3;0.36;0.5;0.56;0.72;0.75;0.78;1" dur="' + dur + 's" begin="-' + at + 's" repeatCount="indefinite"/>' + markup + '</g>';
+}
+// ---------- mouth markup ----------
+function mouthMarkup(style,cx,cy,ink,rng) {
+  const my=cy+46;
+  let out='';
+  if(style==='flat'){
+    out+=`<path d="${roughLine(cx-20,my,cx+20,my,rng,2)}" stroke="${ink}" stroke-width="2" fill="none"/>`;
+  } else if(style==='grin'){
+    out+=`<path d="M${(cx-24).toFixed(0)},${my} Q${cx},${(my+18).toFixed(0)} ${(cx+24).toFixed(0)},${my}" stroke="${ink}" stroke-width="2" fill="none"/>`;
+    out+=`<path d="M${(cx-22).toFixed(0)},${my} L${(cx+22).toFixed(0)},${my}" stroke="${ink}" stroke-width="1" fill="none"/>`;
+  } else if(style==='stitched'){
+    out+=`<path d="${roughLine(cx-24,my,cx+24,my,rng,1.5)}" stroke="${ink}" stroke-width="2" fill="none"/>`;
+    for(let i=0;i<7;i++){
+      const sx=cx-21+i*7;
+      out+=`<path d="${roughLine(sx-2,my-5,sx+2,my+5,rng,1)}" stroke="${ink}" stroke-width="1.2" fill="none"/>`;
+    }
+  } else if(style==='snarl'){
+    out+=`<path d="M${(cx-24).toFixed(0)},${(my-4).toFixed(0)} Q${(cx+4).toFixed(0)},${(my+8).toFixed(0)} ${(cx+24).toFixed(0)},${(my-8).toFixed(0)}" stroke="${ink}" stroke-width="2" fill="none"/>`;
+    out+=`<rect x="${(cx-22).toFixed(0)}" y="${(my-4).toFixed(0)}" width="${(8+rng()*8).toFixed(0)}" height="7" rx="1" fill="white" stroke="${ink}" stroke-width="1"/>`;
+  } else if(style==='fangs'){
+    out+=`<path d="M${(cx-26).toFixed(0)},${my} Q${cx},${(my+10).toFixed(0)} ${(cx+26).toFixed(0)},${my}" stroke="${ink}" stroke-width="2" fill="none"/>`;
+    [[cx-10,my],[cx+10,my]].forEach(([fx,fy])=>{
+      out+=`<path d="M${fx},${fy} L${(fx-4).toFixed(0)},${(fy+12).toFixed(0)} L${(fx+4).toFixed(0)},${(fy+12).toFixed(0)}Z" fill="white" stroke="${ink}" stroke-width="1"/>`;
+    });
+  } else if(style==='smirk'){
+    // lopsided: flat on one side, curling up at the other corner, with a little dimple
+    const sd=rng()<0.5?-1:1;
+    out+=`<path d="M${cx-20*sd},${my+2} Q${cx+4*sd},${my+6} ${cx+20*sd},${my-6}" stroke="${ink}" stroke-width="2.2" fill="none" stroke-linecap="round"/>`;
+    out+=`<path d="M${cx+19*sd},${my-9} q${3*sd},2 ${2*sd},6" stroke="${ink}" stroke-width="1.4" fill="none" stroke-linecap="round"/>`;
+  } else if(style==='frown'){
+    out+=`<path d="M${cx-18},${my+6} Q${cx},${my-8} ${cx+18},${my+6}" stroke="${ink}" stroke-width="2.2" fill="none" stroke-linecap="round"/>`;
+    out+=`<path d="M${cx-21},${my+5} l-3,3 M${cx+21},${my+5} l3,3" stroke="${ink}" stroke-width="1.3" fill="none" stroke-linecap="round" opacity="0.8"/>`;
+  } else if(style==='wobbly'){
+    // nervous zig-zag line
+    let d=`M${cx-22},${my}`;
+    for(let i=1;i<=8;i++) d+=` L${cx-22+i*5.5},${(my+(i%2?-3.5:3.5)+(rng()-0.5)*1.5).toFixed(1)}`;
+    out+=`<path d="${d}" stroke="${ink}" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`;
+  } else if(style==='tongue'){
+    // cheeky smile with the tongue poking out (tongue drawn in ink outline, hatched, so it works on any head)
+    out+=`<path d="M${cx-20},${my-2} Q${cx},${my+12} ${cx+20},${my-2}" stroke="${ink}" stroke-width="2.2" fill="none" stroke-linecap="round"/>`;
+    out+=`<path d="M${cx+2},${my+4} q0,13 8,13 q8,0 7,-15" stroke="${ink}" stroke-width="1.8" fill="none" stroke-linejoin="round"/>`;
+    out+=`<path d="M${cx+9.5},${my+7} l0,6" stroke="${ink}" stroke-width="1.1" opacity="0.7"/>`;
+  } else if(style==='pout'){
+    // small pursed lips: a squashed ink ring with a crease line
+    out+=`<ellipse cx="${cx}" cy="${my+2}" rx="8" ry="6" fill="none" stroke="${ink}" stroke-width="2.2"/>`;
+    out+=`<path d="M${cx-4},${my+2} L${cx+4},${my+2}" stroke="${ink}" stroke-width="1.2" stroke-linecap="round" opacity="0.8"/>`;
+  } else if(style==='buck_tooth'){
+    // wide smile with two big front teeth hanging over the lip
+    out+=`<path d="M${cx-22},${my-2} Q${cx},${my+10} ${cx+22},${my-2}" stroke="${ink}" stroke-width="2.2" fill="none" stroke-linecap="round"/>`;
+    out+=`<path d="M${cx-8},${my+3.5} L${cx-8},${my+13} L${cx+8},${my+13} L${cx+8},${my+3.5}" fill="white" stroke="${ink}" stroke-width="1.6" stroke-linejoin="round"/>`;
+    out+=`<path d="M${cx},${my+5} L${cx},${my+13}" stroke="${ink}" stroke-width="1.3"/>`;
+  } else if(style==='drool'){
+    // slack crooked line with a drip falling from one corner
+    out+=`<path d="M${cx-20},${my-1} Q${cx-4},${my+4} ${cx+18},${my+2}" stroke="${ink}" stroke-width="2.2" fill="none" stroke-linecap="round"/>`;
+    out+=`<path d="M${cx+15},${my+3} q-1,8 0,12 a3,3 0 1 0 3,0 q1,-5 -1,-12" fill="none" stroke="${ink}" stroke-width="1.5" stroke-linejoin="round"/>`;
+  }
+  return out;
+}
+
+// ---------- head fill / shading ----------
+function headFillMarkup(style,headPath,cx,cy,headRx,headRy,ink,rng) {
+  if(style==='outline') return '';
+  let out='';
+  const clipId='hf_'+Math.abs((cx*cy+headRx)|0);
+  out+=`<clipPath id="${clipId}"><path d="${headPath}"/></clipPath>`;
+  out+=`<g clip-path="url(#${clipId})">`;
+  // Fixed key-light convention: light sits above-left of the head, so shading
+  // reads as one consistent lit side / shadow side across every piece —
+  // classic ink-illustration form shading rather than flat noise.
+  const lightX=cx-headRx*0.55, lightY=cy-headRy*0.85;
+  const maxDist=Math.hypot(headRx,headRy)*2.1;
+  if(style==='light_shade'){
+    out+=formHatch(cx-headRx,cy-headRy,headRx*2,headRy*2,rng,10,65,ink,lightX,lightY,maxDist,0.22,0.6);
+  } else if(style==='hatch_shade'){
+    out+=formHatch(cx-headRx,cy-headRy,headRx*2,headRy*2,rng,7,60,ink,lightX,lightY,maxDist,0.26,0.7);
+    out+=formHatch(cx-headRx,cy-headRy,headRx*2,headRy*2,mulberry32((rng()*99999)|0),16,148,ink,lightX,lightY,maxDist,0.15,0.5);
+  } else if(style==='heavy_shade'){
+    out+=formHatch(cx-headRx,cy-headRy,headRx*2,headRy*2,rng,5,60,ink,lightX,lightY,maxDist,0.34,0.85);
+    out+=formHatch(cx-headRx,cy-headRy,headRx*2,headRy*2,mulberry32((rng()*99999)|0),6,152,ink,lightX,lightY,maxDist,0.22,0.65);
+    // stippled ink-halftone core shadow, deep in the shaded (lower-right) zone
+    const shadowX=cx+headRx*0.5, shadowY=cy+headRy*0.7, coreR=headRx*0.95;
+    for(let i=0;i<40;i++){
+      const sx=cx+(rng()-0.5)*headRx*1.7, sy=cy+(rng()-0.5)*headRy*1.7;
+      const d=Math.hypot(sx-shadowX,sy-shadowY);
+      if(d>coreR) continue;
+      out+=`<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${(0.5+rng()*0.9).toFixed(1)}" fill="${ink}" opacity="${Math.max(0.05,(0.5-d/(coreR*2))).toFixed(2)}"/>`;
+    }
+  } else if(style==='ink_black'){
+    // Was filling with `ink` (the CONTRAST color) — on a dark background that's
+    // near-white, making the head render light grey instead of black, and
+    // erasing contrast for the nose/mouth (also drawn in ink) on top of it.
+    // Genuinely dark fill, independent of background, fixes both.
+    out+=`<path d="${headPath}" fill="#0a0a0a" opacity="0.92"/>`;
+  } else if(style==='splatter'){
+    for(let i=0;i<20;i++){
+      const sx=cx+(rng()-0.5)*headRx*1.6, sy=cy+(rng()-0.5)*headRy*1.6, sr=rng()*6+1;
+      out+=`<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${sr.toFixed(1)}" fill="${ink}" opacity="${(rng()*0.4+0.1).toFixed(2)}"/>`;
+    }
+  }
+  out+='</g>';
+  return out;
+}
+
+// ---------- ink style (stroke weight + jitter) ----------
+function inkParams(style,rng) {
+  if(style==='clean_line') return { sw:1.8, jit:1.2 };
+  if(style==='sketchy')    return { sw:2.0+(rng()-0.5)*0.4, jit:2.2 };
+  if(style==='heavy_ink')  return { sw:3.0+(rng()-0.5)*0.6, jit:1.8 };
+  if(style==='loose')      return { sw:1.6+(rng()-0.5)*0.6, jit:3.5 };
+  if(style==='chaotic')    return { sw:2.2+(rng()-0.5)*1.0, jit:4.5 };
+  return { sw:2, jit:2 };
+}
+
+// ---------- render from explicit trait objects (used by UI lock system) ----------
+
+// crisp spark crackle (animate only): discrete on/off bursts like a lightning strobe, never a smooth fade
+function sparkFlash(inner, d, b, lo) {
+  const v = `${lo};${lo};1;0.1;1;0.3;1;0.15;${lo};${lo}`;
+  return `<g opacity="${lo}"><animate attributeName="opacity" values="${v}" keyTimes="0;0.5;0.53;0.56;0.6;0.63;0.67;0.7;0.76;1" dur="${d.toFixed(2)}s" begin="-${b.toFixed(2)}s" calcMode="discrete" repeatCount="indefinite"/>${inner}</g>`;
+}
+
+// ---------- living background (animate on) ----------
+// Added only to the animated variant, so the still art is byte-identical. Small dots / stars twinkle,
+// soft clouds and haze drift, and an ambient layer (a slow drifting light and a few rising motes)
+// sits behind the character. Timing comes from its own seeded stream, so no trait ever moves.
+function liveBg(m, seed, index, hints) {
+  hints = hints || {};
+  const r = mulberry32((((seed ?? 0) * 7717) + (index | 0) * 313 + 9) >>> 0);
+  let tw = 0, dr = 0, fl = 0, rn = 0;
+  const num = (a, k) => { const x = new RegExp('\\b' + k + '="(-?[\\d.]+)"').exec(a); return x ? +x[1] : NaN; };
+  const op = (a) => { const o = num(a, 'opacity'); return isNaN(o) ? 1 : o; };
+  const lum = (h) => { const n = parseInt(h.slice(1), 16); return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255); };
+  const t = (v) => v.toFixed(2);
+  // dots / stars twinkle (or drift down as snow); moons, suns and halos breathe
+  m = m.replace(/<circle\b([^>]*?)\/>/g, (all, a) => {
+    const rad = num(a, 'r'), o = op(a);
+    if (isNaN(rad)) return all;
+    if (rad <= 4.5 && !hints.noTwinkle) {
+      if (tw >= 80) return all;
+      tw++;
+      const d = 1.8 + r() * 3, b = r() * 6;
+      if (hints.fall) {
+        const fd = 5 + r() * 5, fx = (r() - 0.5) * 30;
+        return `<circle${a}><animateTransform attributeName="transform" type="translate" values="0 -60;${t(fx)} 60" dur="${t(fd)}s" begin="-${t(b)}s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;${o};${o};0" keyTimes="0;0.15;0.85;1" dur="${t(fd)}s" begin="-${t(b)}s" repeatCount="indefinite"/></circle>`;
+      }
+      return `<circle${a}><animate attributeName="opacity" values="${o};${t(o * 0.2)};${o}" dur="${t(d)}s" begin="-${t(b)}s" repeatCount="indefinite"/></circle>`;
+    }
+    if (rad >= 12 && rad <= 80) {
+      return `<circle${a}><animate attributeName="r" values="${rad};${t(rad * 1.06)};${rad}" dur="${t(3.5 + r() * 2.5)}s" begin="-${t(r() * 3)}s" repeatCount="indefinite"/></circle>`;
+    }
+    return all;
+  });
+  // soft clouds / haze / fog drift
+  m = m.replace(/<ellipse\b([^>]*?)\/>/g, (all, a) => {
+    if (op(a) > 0.6 || dr >= 20) return all;
+    dr++;
+    const dx = Math.round((10 + r() * 22) * (r() < 0.5 ? -1 : 1));
+    return `<ellipse${a}><animateTransform attributeName="transform" type="translate" values="0 0;${dx} 0;0 0" dur="${t(12 + r() * 14)}s" begin="-${t(r() * 10)}s" repeatCount="indefinite"/></ellipse>`;
+  });
+  // small lit windows flicker now and then
+  m = m.replace(/<rect\b([^>]*?)\/>/g, (all, a) => {
+    const w = num(a, 'width'), h = num(a, 'height'), f = /\bfill="(#[0-9a-fA-F]{6})"/.exec(a);
+    if (!(w <= 26 && h <= 26) || !f || lum(f[1]) < 140 || fl >= 30) return all;
+    fl++;
+    const o = op(a), k = 0.3 + r() * 0.5;
+    return `<rect${a}><animate attributeName="opacity" values="${o};${o};${t(o * 0.2)};${o};${t(o * 0.35)};${o};${o}" keyTimes="0;${t(k)};${t(k + 0.03)};${t(k + 0.06)};${t(k + 0.09)};${t(k + 0.12)};1" dur="${t(4 + r() * 6)}s" repeatCount="indefinite"/></rect>`;
+  });
+  // rain streaks fall
+  m = m.replace(/<line\b([^>]*?)\/>/g, (all, a) => {
+    if (rn >= 60) return all;
+    rn++;
+    const o = op(a), d = 0.7 + r() * 0.5, b = r() * 2;
+    return `<line${a}><animateTransform attributeName="transform" type="translate" values="9 -40;-9 40" dur="${t(d)}s" begin="-${t(b)}s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;${o};${o};0" keyTimes="0;0.2;0.8;1" dur="${t(d)}s" begin="-${t(b)}s" repeatCount="indefinite"/></line>`;
+  });
+  // rolling waves (smooth T-curves) sway sideways
+  m = m.replace(/<path\b([^>]*?\bd="[^"]*\bT [^"]*"[^>]*?)\/>/g, (all, a) =>
+    `<path${a}><animateTransform attributeName="transform" type="translate" values="0 0;-28 2;0 0" dur="${t(4.5 + r() * 3)}s" begin="-${t(r() * 4)}s" repeatCount="indefinite"/></path>`);
+  // lightning: the bolt strikes, flickers and fades
+  if (hints.flash) m = `<g opacity="0.08"><animate attributeName="opacity" values="0.08;0.08;1;0.25;1;0.08;0.08" keyTimes="0;0.55;0.57;0.6;0.63;0.72;1" dur="${t(4 + r() * 3)}s" repeatCount="indefinite"/>${m}</g>`;
+  return m;
+}
+// scene motion helpers (animate on): kinds can be combined, e.g. 'drift sweep'
+function sceneWrap(m, kinds, seed, index, W, H, X, Y) {
+  W = W || 600; H = H || 600; X = X || 0; Y = Y || 0;
+  const r = mulberry32((((seed ?? 0) * 4093) + (index | 0) * 151 + 29) >>> 0), t = (v) => v.toFixed(2);
+  const has = (k) => (' ' + kinds + ' ').indexOf(' ' + k + ' ') >= 0;
+  let out = m;
+  if (has('drift')) out = `<g><animateTransform attributeName="transform" type="translate" values="0 0;${t(W * 0.014)} ${t(-H * 0.008)};${t(-W * 0.01)} ${t(H * 0.006)};0 0" dur="${t(16 + r() * 8)}s" begin="-${t(r() * 10)}s" repeatCount="indefinite"/>${out}</g>`;
+  if (has('breathe')) out = `<g opacity="1"><animate attributeName="opacity" values="1;0.72;1" dur="${t(3.5 + r() * 2.5)}s" begin="-${t(r() * 3)}s" repeatCount="indefinite"/>${out}</g>`;
+  if (has('jitter')) out = `<g><animateTransform attributeName="transform" type="translate" values="0 0;${t(W * 0.005)} ${t(-H * 0.003)};${t(-W * 0.004)} ${t(H * 0.002)};${t(W * 0.002)} ${t(H * 0.005)};0 0" dur="0.7s" calcMode="discrete" repeatCount="indefinite"/>${out}</g>`;
+  if (has('sweep')) out += `<rect x="${X}" y="${Y}" width="${W}" height="${t(H * 0.06)}" fill="#ffffff" opacity="0.07"><animateTransform attributeName="transform" type="translate" values="0 ${t(-H * 0.08)};0 ${t(H * 1.02)}" dur="${t(4 + r() * 3)}s" begin="-${t(r() * 4)}s" repeatCount="indefinite"/></rect>`;
+  if (has('rise')) for (let i = 0; i < 6; i++) { const x = X + r() * W, d = 5 + r() * 5, b = r() * 8; out += `<circle cx="${t(x)}" cy="${t(Y + H * 0.92)}" r="${t(W * (0.004 + r() * 0.006))}" fill="none" stroke="#e8f0ec" stroke-width="${t(W * 0.0025)}" opacity="0"><animate attributeName="opacity" values="0;0.6;0" dur="${t(d)}s" begin="-${t(b)}s" repeatCount="indefinite"/><animateTransform attributeName="transform" type="translate" values="0 0;${t((r() - 0.5) * W * 0.04)} ${t(-H * 0.35)}" dur="${t(d)}s" begin="-${t(b)}s" repeatCount="indefinite"/></circle>`; }
+  return out;
+}
+function ambientBg(x, y, w, h, uid, seed, index) {
+  const r = mulberry32((((seed ?? 0) * 9907) + (index | 0) * 211 + 3) >>> 0);
+  const id = 'amb' + String(uid).replace(/\W/g, '');
+  // (the drifting soft light was removed: on dark scenes it read as a white glow around the head)
+  let s = ''; r();
+  for (let i = 0; i < 9; i++) {
+    const cx = x + r() * w, cy = y + h * (0.55 + r() * 0.45), rise = h * (0.45 + r() * 0.4), d = (7 + r() * 7).toFixed(1), b = (r() * 12).toFixed(1);
+    s += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(w * (0.003 + r() * 0.003)).toFixed(2)}" fill="#ffffff" opacity="0">`
+      + `<animate attributeName="opacity" values="0;0.45;0" dur="${d}s" begin="-${b}s" repeatCount="indefinite"/>`
+      + `<animateTransform attributeName="transform" type="translate" values="0 0;${(r() * 30 - 15).toFixed(1)} ${(-rise).toFixed(1)}" dur="${d}s" begin="-${b}s" repeatCount="indefinite"/></circle>`;
+  }
+  return s;
+}
+
+function renderFromTraits(picks, index, seed, opts) {
+  const isOneOfOne = !!(opts && opts.isOneOfOne);
+  const animate = !!(opts && opts.animate);
+  const { background, headShape, headFill, hair, eyeColor, eyeStyle, mouth, clothing, accessory, expression, inkStyle } = picks;
+  const rng = mulberry32((seed ?? 0) * 100003 + index);
+  // consume the same 11 picks worth of rng so downstream salted streams line up
+  for (let i = 0; i < 11; i++) rng();
+
+  // Animation timing is computed from a SEPARATE seeded stream (offset well
+  // clear of the trait-picking/rendering streams above) so turning animation
+  // on/off never changes which traits were picked — same safety pattern used
+  // for the glyph engine. Both eyes share these values so they move in sync.
+  let eyeAnimOpts = null;
+  if (animate) {
+    const animRng = mulberry32((seed ?? 0) * 70001 + index * 9973 + 3);
+    eyeAnimOpts = {
+      animate: true,
+      blinkDur: (3.2 + animRng() * 2.6).toFixed(2),
+      blinkPhase: (animRng() * 3).toFixed(2),
+      pulseDur: (2.2 + animRng() * 1.8).toFixed(2),
+      pulsePhase: (animRng() * 2).toFixed(2),
+      spinDur: (6 + animRng() * 6).toFixed(2),
+      spinDir: animRng() < 0.5 ? 1 : -1
+    };
+  }
+
+  const W=400, H=480;
+  const cx=200, cy=210;
+  const isDark = background.bg < '#888888';
+  const ink = isDark ? '#e8e8e8' : '#111111';
+  const { sw, jit } = inkParams(inkStyle.id, rng);
+
+  let headRx=70, headRy=80;
+  if(headShape.id==='oval')      { headRx=60; headRy=90; }
+  if(headShape.id==='square')    { headRx=70; headRy=78; }  // was 72x72: read squat once the rough outline flattened it
+  if(headShape.id==='angular')   { headRx=74; headRy=78; }
+  if(headShape.id==='skull')     { headRx=66; headRy=82; }
+  if(headShape.id==='elongated') { headRx=54; headRy=96; }
+  if(headShape.id==='wide')      { headRx=82; headRy=76; }  // was 88x68: looked squashed flat
+  if(headShape.id==='sunken')    { headRx=64; headRy=76; }
+  if(headShape.id==='abstract')  { headRx=76+rng()*16; headRy=84+rng()*16; }
+
+  let headPath;
+  if(headShape.id==='square'){
+    headPath=roughPath([[cx-headRx,cy-headRy],[cx+headRx,cy-headRy],[cx+headRx,cy+headRy],[cx-headRx,cy+headRy]],rng,jit);
+  } else if(headShape.id==='angular'){
+    headPath=roughPath([[cx,cy-headRy],[cx+headRx,cy-headRy*0.3],[cx+headRx*0.9,cy+headRy],[cx,cy+headRy*1.05],[cx-headRx*0.9,cy+headRy],[cx-headRx,cy-headRy*0.3]],rng,jit);
+  } else {
+    headPath=roughEllipse(cx,cy,headRx,headRy,rng,24,jit);
+  }
+
+  // The smooth head outline bulges past its corner points (square/angular heads reach well
+  // below cy+headRy), which left those heads sitting straight on the shoulders with no neck.
+  // Measure the real bottom of the drawn head and hang the neck/body/clothing from that.
+  let headBottom=-Infinity;
+  { const segs=headPath.match(/[MC][^MCZ]*/g)||[]; let px=0,py=0;
+    for(const sg of segs){ const n=sg.slice(1).split(/[ ,]+/).filter(Boolean).map(Number);
+      if(sg[0]==='M'){px=n[0];py=n[1];headBottom=Math.max(headBottom,py);continue;}
+      for(let t=0;t<=1;t+=0.05){const u=1-t;headBottom=Math.max(headBottom,u*u*u*py+3*u*u*t*n[1]+3*u*t*t*n[3]+t*t*t*n[5]);}
+      px=n[4];py=n[5]; } }
+  const bodyRy=headBottom-cy>headRy+3?headBottom-cy:headRy;
+  const eyeY=cy-12;
+  const eyeOffX=headRx*0.38;
+  const eyeL=cx-eyeOffX, eyeR2_pos=cx+eyeOffX;
+  const eyeSpikes=eyeStyle.id==='starburst_lg'?14:10;
+  const eyeR=eyeStyle.id==='starburst_lg'?16:12;
+  const hollow=eyeStyle.id==='hollow_star';
+
+  // Square canvas (NFT-standard 1:1): the 400-wide stage is centred in a 480x480 frame.
+  // The centre pattern is drawn exactly as before (same rng stream); the side strips get
+  // their own clipped copy of the pattern from a separate seeded rng.
+  const SW=H, OX=(SW-W)/2, sid=`sq${(seed??0)}_${index}`;
+  // v3 portrait crop: head-and-shoulders framing (the whole stage is still drawn; the viewBox zooms in)
+  // zoom adapts to the character: big heads and tall/wide hair get a looser crop so nothing is cut off
+  const tallHair = ['tentacles','long_wild','dreads','bush','mohawk','horns','horns_red','spiky'].includes(hair.id);
+  const VB = Math.min(470, 392 + Math.max(0, headRy - 80) * 1.6 + Math.max(0, headRx - 72) * 1.2 + (tallHair ? 40 : 0));
+  const VB_X = cx - VB / 2, VB_Y = Math.max(0, (cy - 22) - VB / 2);
+  const accent=eyeColor.hex, lightBg=!isDark;
+  // stark whites become warm paper; darks stay as they are
+  const paper = lightBg && background.bg !== '#888888' ? '#F1EBDF' : background.bg;
+  let svg=`<svg width="${SW}" height="${H}" viewBox="${VB_X} ${VB_Y} ${VB} ${VB}" xmlns="http://www.w3.org/2000/svg">`;
+  svg+=`<rect x="${-OX}" width="${SW}" height="${H}" fill="${paper}"/>`;
+  const sidePat=bgPattern(background.pattern, background.bg, mulberry32((seed??0)*100003+index+31), ink);
+  if(sidePat) svg+=`<clipPath id="${sid}"><rect x="${-OX}" width="${OX}" height="${H}"/><rect x="${W}" width="${OX}" height="${H}"/></clipPath><g clip-path="url(#${sid})"><g transform="translate(${-W+OX} 0)">${sidePat}</g><g transform="translate(${W-OX} 0)">${sidePat}</g></g>`;
+  { const bp = bgPattern(background.pattern, background.bg, rng, ink); // centre pattern may spill over the strips so there's no seam
+    svg += animate ? sceneWrap((sr => bp.replace(/<path d="M[^"]*(?: L[^"]*){7} Z"[^>]*\/>/g, (m) => sparkFlash(m, 1.8 + sr() * 2.6, sr() * 4, 0.45)))(mulberry32((((seed ?? 0) * 5113) + index * 97 + 17) >>> 0)), /splat|chaos/.test(background.id) ? 'drift breathe' : 'drift', seed, index, SW, H, -OX, 0) : bp; }
+  // accent glow behind the figure (spot colour = eye colour) + paper grain on its own rng stream
+  svg+=`<defs><radialGradient id="ag${sid}" cx="50%" cy="46%" r="58%"><stop offset="0" stop-color="${accent}" stop-opacity="${lightBg?0.22:0.3}"/><stop offset="0.6" stop-color="${accent}" stop-opacity="${lightBg?0.07:0.1}"/><stop offset="1" stop-color="${accent}" stop-opacity="0"/></radialGradient></defs>`;
+  svg+=`<rect x="${-OX}" width="${SW}" height="${H}" fill="url(#ag${sid})"/>`;
+  { const g=mulberry32((seed??0)*100003+index+777); let d='';
+    for(let i=0;i<260;i++) d+=`M${(g()*SW-OX).toFixed(0)} ${(g()*H).toFixed(0)}h1.2v1.2h-1.2z`;
+    svg+=`<path d="${d}" fill="${lightBg?'#5a4a3a':'#ffffff'}" opacity="${lightBg?0.12:0.07}"/>`; }
+  // 'odd' / 'ODD' tag: small hand-lettered words scattered in the sky around the head (never on the figure)
+  if ((picks.tag && picks.tag.id === 'odd') || accessory.id === 'graffiti_tag') {
+    const tr = mulberry32((seed??0)*100003+index+98), word = isOneOfOne ? 'ODD' : 'odd';
+    // 50/50: the word written once ('together'), or its three letters written separately around the sky ('apart')
+    const apart = tr() < 0.5, marks = apart ? word.split('') : [word], n = marks.length, placed = [];
+    const hx = headRx + 34, hy = headRy + 48;
+    for (let t = 0; t < 80 && placed.length < n; t++) {
+      const x = VB_X + 26 + tr() * (VB - 52), y = VB_Y + 24 + tr() * (cy + headRy * 0.55 - VB_Y - 24);
+      if (((x-cx)/hx)**2 + ((y-(cy-12))/hy)**2 < 1) continue;           // keep clear of head + hair
+      if (placed.some(([px,py]) => Math.hypot(px-x, py-y) < (apart ? 48 : 62))) continue; // spread them out
+      placed.push([x, y]);
+      const col = tr() < 0.5 ? accent : ink;
+      svg += `<g opacity="${(0.6 + tr()*0.3).toFixed(2)}">` + handLettering(marks[placed.length-1], x, y, col, tr, (tr()-0.5)*(apart ? 50 : 30), apart ? 0.95 + tr()*0.3 : 0.9 + tr()*0.2) + `</g>`;
+    }
+  }
+  if (animate) svg = liveBg(svg, seed, index) + ambientBg(VB_X, VB_Y, VB, VB, sid, seed, index);
+  const figStart=svg.length;
+  // shadow / glow without SVG filters (filters render soft inside <img> on mobile Safari):
+  // stacked offset copies of the head silhouette with widening strokes read as a soft shadow
+  { const sc = lightBg ? '#3b2f22' : accent, dx = lightBg ? 7 : 0, dy = lightBg ? 9 : 0;
+    // one crisp offset silhouette (the old stack of wide faint strokes read as blur)
+    const layers = lightBg ? [[0,0.13]] : [[6,0.2]];
+    for (const [w,o] of layers) svg+=`<path d="${headPath}" fill="${sc}" stroke="${sc}" stroke-width="${w}" stroke-linejoin="round" opacity="${o}" transform="translate(${dx} ${dy})"/>`; }
+  svg+=`<g>`;
+  // v3.1 body: solid neck + rounded shoulders matching the head (same base fill, wash shading,
+  // accent rim and soft shadow), sized to the head; clothing linework is drawn on top of it
+  { const skin = lightBg ? '#FBF7EF' : '#151515', shade = lightBg ? '#2b241d' : '#000';
+    const neckY = cy + bodyRy - 4, sy = neckY + 26, { Wb, r, sl = 0 } = buildDims(picks.build ? picks.build.id : 'soft', headRx), bot = H + 40; // shoulders per 'build' trait
+    const nw = Math.max(12, headRx * 0.2);
+    const f = (v) => v.toFixed(1), ti = Wb * 0.32;  // sloped builds: flat only across the collar, then down to the shoulder
+    const bust = !sl ? `M${(cx-Wb).toFixed(1)},${bot} L${(cx-Wb).toFixed(1)},${(sy+r).toFixed(1)} Q${(cx-Wb).toFixed(1)},${sy} ${(cx-Wb+r).toFixed(1)},${sy} L${(cx+Wb-r).toFixed(1)},${sy} Q${(cx+Wb).toFixed(1)},${sy} ${(cx+Wb).toFixed(1)},${(sy+r).toFixed(1)} L${(cx+Wb).toFixed(1)},${bot} Z`
+      : `M${f(cx-Wb)},${bot} L${f(cx-Wb)},${f(sy+sl+r)} Q${f(cx-Wb)},${f(sy+sl)} ${f(cx-Wb+r)},${f(sy+sl*0.75)} Q${f(cx-ti-6)},${f(sy+2)} ${f(cx-ti)},${f(sy)} L${f(cx+ti)},${f(sy)} Q${f(cx+ti+6)},${f(sy+2)} ${f(cx+Wb-r)},${f(sy+sl*0.75)} Q${f(cx+Wb)},${f(sy+sl)} ${f(cx+Wb)},${f(sy+sl+r)} L${f(cx+Wb)},${bot} Z`;
+    const neck = `M${(cx-nw).toFixed(1)},${(neckY-8).toFixed(1)} L${(cx+nw).toFixed(1)},${(neckY-8).toFixed(1)} L${(cx+nw+3).toFixed(1)},${(sy+6).toFixed(1)} L${(cx-nw-3).toFixed(1)},${(sy+6).toFixed(1)} Z`;
+    const sc = lightBg ? '#3b2f22' : accent, dx = lightBg ? 7 : 0, dy = lightBg ? 9 : 0;
+    for (const [w,o] of (lightBg ? [[0,0.12]] : [[6,0.18]])) svg+=`<path d="${bust}" fill="${sc}" stroke="${sc}" stroke-width="${w}" stroke-linejoin="round" opacity="${o}" transform="translate(${dx} ${dy})"/>`;
+    svg+=`<path d="${bust}" fill="none" stroke="${accent}" stroke-width="${(sw*3.2).toFixed(1)}" stroke-linejoin="round" opacity="0.75" transform="translate(-3.5 -2.5)"/>`;
+    svg+=`<path d="${bust}" fill="${skin}"/><path d="${neck}" fill="${skin}"/>`;
+    // clothing is clipped to the body (plus everything above the shoulder line, for scarves/collars)
+    // only a scarf may sit above the shoulder line; every other garment stays on the body (a shirt's top edge
+    // used to float as a stray bar over the sloped boxy shoulders)
+    svg+=`<clipPath id="cl${sid}"><path d="${bust}"/><path d="${neck}"/>${/^scarf/.test(clothing.id) ? `<rect x="${-OX}" y="0" width="${SW}" height="${(sy-6).toFixed(1)}"/>` : ''}</clipPath>`;
+    svg+=`<clipPath id="bw${sid}"><path d="${bust}"/><path d="${neck}"/></clipPath><g clip-path="url(#bw${sid})">`
+       + `<ellipse cx="${(cx+Wb*0.75).toFixed(1)}" cy="${(sy+90).toFixed(1)}" rx="${(Wb*1.0).toFixed(1)}" ry="130" fill="${shade}" opacity="${lightBg?0.16:0.45}"/>`
+       + `<ellipse cx="${(cx-Wb*0.45).toFixed(1)}" cy="${(sy+22).toFixed(1)}" rx="${(Wb*0.55).toFixed(1)}" ry="34" fill="#ffffff" opacity="${lightBg?0.4:0.06}"/>`
+       + `<rect x="${(cx-nw-4).toFixed(1)}" y="${(neckY-8).toFixed(1)}" width="${(nw*2+8).toFixed(1)}" height="${(sy-neckY+14).toFixed(1)}" fill="${shade}" opacity="${lightBg?0.12:0.3}"/></g>`;
+    svg+=`<path d="${roughPath(!sl ? [[cx-Wb,bot],[cx-Wb,sy+r],[cx-Wb+r*0.3,sy+r*0.3],[cx-Wb+r,sy],[cx+Wb-r,sy],[cx+Wb-r*0.3,sy+r*0.3],[cx+Wb,sy+r],[cx+Wb,bot]] : [[cx-Wb,bot],[cx-Wb,sy+sl+r],[cx-Wb+r*0.3,sy+sl+r*0.25],[cx-Wb+r,sy+sl*0.75],[cx-ti,sy],[cx+ti,sy],[cx+Wb-r,sy+sl*0.75],[cx+Wb-r*0.3,sy+sl+r*0.25],[cx+Wb,sy+sl+r],[cx+Wb,bot]],mulberry32((seed??0)*100003+index+55),jit*0.6)}" fill="none" stroke="${ink}" stroke-width="${sw}" stroke-linejoin="round" opacity="0.9"/>`;
+  }
+  // loose ink hatching on the body's shadow side (every outfit), so clothed bodies aren't flat blanks
+  { const g = mulberry32((seed??0)*100003+index+171), bx0 = cx + 30, by0 = cy + bodyRy + 70;
+    let hd = ''; for (let i = 0; i < 8; i++) { const x = bx0 + i * 6 + (g()-0.5)*4, y = by0 + i * 4 + (g()-0.5)*4; hd += `M${x.toFixed(1)},${y.toFixed(1)} l${(-10+(g()-0.5)*3).toFixed(1)},${(30+(g()-0.5)*8).toFixed(1)} `; }
+    svg += `<path d="${hd}" stroke="${ink}" stroke-width="1" fill="none" opacity="0.28" clip-path="url(#cl${sid})"/>`; }
+  // clothing linework was drawn for the old, wider shoulders: narrow it by the same ratio so it stays on the body
+  { const k = buildDims(picks.build ? picks.build.id : 'soft', headRx).Wb / Math.max(88, headRx * 1.38);
+    svg+=`<g clip-path="url(#cl${sid})"><g transform="translate(${cx} 0) scale(${k.toFixed(3)} 1) translate(${-cx} 0)">`+clothingMarkup(clothing.id, cx, cy, bodyRy, ink, eyeColor.hex, mulberry32((seed??0)*100003+index+5), background.bg)+'</g></g>'; }
+  // soft cast shadow of the head on the neck/collar
+  svg+=`<ellipse cx="${cx+6}" cy="${(cy+bodyRy+14).toFixed(1)}" rx="${(headRx*0.72).toFixed(1)}" ry="13" fill="${lightBg?'#2a2119':'#000'}" opacity="${lightBg?0.2:0.45}"/>`;
+  // accent rim light (only the outer edge shows: the head base fill covers the inner half)
+  svg+=`<path d="${headPath}" fill="none" stroke="${accent}" stroke-width="${(sw*3.2).toFixed(1)}" stroke-linejoin="round" opacity="0.75" transform="translate(-3.5 -2.5)"/>`;
+  svg+=`<path d="${headPath}" fill="${lightBg?'#FBF7EF':'#151515'}"/>`;
+  svg+=headFillMarkup(headFill.id, headPath, cx, cy, headRx, headRy, ink, mulberry32((seed??0)*100003+index+6));
+  // ink-wash form shading: shadow on the lower-right, soft highlight upper-left (clipped to the head)
+  svg+=`<clipPath id="hw${sid}"><path d="${headPath}"/></clipPath><g clip-path="url(#hw${sid})">`
+     + `<ellipse cx="${(cx+headRx*0.62).toFixed(1)}" cy="${(cy+headRy*0.5).toFixed(1)}" rx="${(headRx*1.05).toFixed(1)}" ry="${(headRy*1.0).toFixed(1)}" fill="${lightBg?'#2b241d':'#000'}" opacity="${lightBg?0.15:0.4}"/>`
+     + `<ellipse cx="${(cx-headRx*0.38).toFixed(1)}" cy="${(cy-headRy*0.42).toFixed(1)}" rx="${(headRx*0.5).toFixed(1)}" ry="${(headRy*0.36).toFixed(1)}" fill="#ffffff" opacity="${headFill.id==='ink_black'?0:(lightBg?0.45:0.07)}"/></g>`; // no highlight disc on ink-black heads (it read as a stray light patch)
+  svg+=`<path d="${headPath}" fill="none" stroke="${ink}" stroke-width="${sw}" stroke-linejoin="round"/>`;
+  // an ink-black head on a light scene hides dark-ink features: draw them in a light "chalk" ink on
+  // the head (hair is redrawn in that ink, clipped to the head, so strands outside stay dark)
+  const faceInk = headFill.id==='ink_black' && !isDark ? '#e6e0d2' : ink;
+  // hair strands (dreads, long hair...) are masked off around the mouth so they never cover it
+  svg+=`<mask id="hm${sid}" maskUnits="userSpaceOnUse" x="${-OX}" y="0" width="${SW}" height="${H}"><rect x="${-OX}" width="${SW}" height="${H}" fill="#fff"/><ellipse cx="${cx}" cy="${cy+48}" rx="36" ry="21" fill="#000"/></mask><g mask="url(#hm${sid})">`;
+  svg+=hairMarkup(hair.id, cx, cy, headRx, headRy, ink, mulberry32((seed??0)*100003+index+7));
+  if(faceInk!==ink) svg+=`<g clip-path="url(#hw${sid})">`+hairMarkup(hair.id, cx, cy, headRx, headRy, faceInk, mulberry32((seed??0)*100003+index+7))+'</g>';
+  svg+='</g>';
+  // brows: centred over each eye, a 6px gap above the solid top of the eye (measured per eye style:
+  // starburst / round / spiral / x ~12px above centre, large starburst ~16, hollow sockets ~20)
+  const eyeTop = eyeStyle.id === 'hollow_socket' ? 20 : eyeStyle.id === 'starburst_lg' ? 16 : 12;
+  // glasses frames reach eyeR+4 above the eye centre: keep the brows clear of the frame too
+  const browY = eyeY - Math.max(eyeTop + 6, accessory.id === 'glasses' ? eyeR + 4 + 7 : 0);
+  { const brows = expressionMod(expression.id, eyeL, eyeR2_pos, eyeY, browY, faceInk, mulberry32((seed??0)*100003+index+8));
+    svg += animate && expression.id !== 'dead' ? liveBrows(brows, mulberry32((seed??0)*100003+index+4441), 3.5) : brows; }
+  const rngN=mulberry32((seed??0)*100003+index+9);
+  const noseType=Math.floor(rngN()*3);
+  if(noseType===0){
+    svg+=`<path d="${roughLine(cx-6,cy+18,cx,cy+28,rngN,2)}" stroke="${faceInk}" stroke-width="${(sw*0.75).toFixed(1)}" fill="none"/>`;
+    svg+=`<path d="${roughLine(cx,cy+28,cx+6,cy+18,rngN,2)}" stroke="${faceInk}" stroke-width="${(sw*0.75).toFixed(1)}" fill="none"/>`;
+  } else if(noseType===1){
+    svg+=`<path d="M${cx},${cy+14} Q${(cx+10).toFixed(0)},${cy+30} ${cx},${cy+30} Q${(cx-10).toFixed(0)},${cy+30} ${cx},${cy+14}" stroke="${faceInk}" stroke-width="${(sw*0.7).toFixed(1)}" fill="none"/>`;
+  } else {
+    svg+=`<circle cx="${(cx-6).toFixed(0)}" cy="${cy+26}" r="3" fill="${faceInk}" opacity="0.6"/>`;
+    svg+=`<circle cx="${(cx+6).toFixed(0)}" cy="${cy+26}" r="3" fill="${faceInk}" opacity="0.6"/>`;
+  }
+  // outline/light_shade/hatch_shade/heavy_shade/splatter are ALL fundamentally
+  // transparent heads — only ink_black has genuine opaque fill. So the actual
+  // backdrop behind the eyes, in most cases, is just the piece's own page
+  // background showing straight through. If eyeColor's brightness is close to
+  // that backdrop's brightness (dark eyes on a dark background, light eyes on
+  // a light one), the eye can vanish outright — not merely get lost in clutter.
+  // The clearing disc color must contrast with the EYE itself (light backing
+  // for dark eyes, dark backing for light eyes) — using the background's own
+  // color here, as the previous version did, only helped with visual clutter
+  // and did nothing for this more fundamental case, since a same-color disc
+  // can't create contrast against itself.
+  const eyeLuma = hexLuma(eyeColor.hex);
+  // every head now has an opaque base fill (near-white on light scenes, near-black on dark ones),
+  // so the eyes sit on the HEAD, not the page background: compare against that
+  const effectiveBackdropLuma = headFill.id === 'ink_black' ? hexLuma('#0a0a0a') : hexLuma(lightBg ? '#FBF7EF' : '#151515');
+  const needsClearing = Math.abs(eyeLuma - effectiveBackdropLuma) < 70;
+  let eyeClearing = '';
+  if (needsClearing) {
+    // a solid, inked socket so the eye reads as an eye (a 40% tint left white eyes looking empty)
+    const clearingColor = eyeLuma < 128 ? '#e8e8e8' : '#141414';
+    const clearR = eyeR * 1.45;
+    const sock = (x) => `<ellipse cx="${x}" cy="${eyeY}" rx="${clearR.toFixed(1)}" ry="${(clearR*0.95).toFixed(1)}" fill="${clearingColor}" stroke="${ink}" stroke-width="1.6" opacity="0.92"/>`;
+    eyeClearing = sock(eyeL) + sock(eyeR2_pos);
+  }
+  svg+=eyeClearing;
+  svg+=starburstEye(eyeL,eyeY,eyeR,eyeSpikes,eyeColor.hex,eyeColor.glow,mulberry32((seed??0)*100003+index+10),hollow,eyeStyle.id,faceInk,eyeAnimOpts);
+  svg+=starburstEye(eyeR2_pos,eyeY,eyeR,eyeSpikes,eyeColor.hex,eyeColor.glow,mulberry32((seed??0)*100003+index+11),hollow,eyeStyle.id,faceInk,eyeAnimOpts);
+  svg+=mouthMarkup(mouth.id, cx, cy, faceInk, mulberry32((seed??0)*100003+index+12));
+  svg+=accessoryMarkup(accessory.id, cx, cy, eyeL, eyeR2_pos, eyeY, eyeR, /scar|tattoo/.test(accessory.id)?faceInk:ink, eyeColor.hex, mulberry32((seed??0)*100003+index+13), headRy, hair.id, isOneOfOne, background.bg, clothing.id, headPath);
+  svg+='</g>';
+  // brush-weight linework: thicken every stroke in the figure (the crop adds a further 1.33x)
+  svg=svg.slice(0,figStart)+svg.slice(figStart).replace(/stroke-width="([\d.]+)"/g,(m,w)=>`stroke-width="${(parseFloat(w)*1.25).toFixed(2)}"`);
+  svg+='</svg>';
+  return svg;
+}
+
+// ---------- main composer ----------
+// Eye colors in this list can ONLY appear on 1/1 pieces. They stay in the
+// normal TRAITS.eyeColor pool (so pickByRarity's tier math still works for
+// 1/1s and locks still function normally), but any non-1/1 draw that lands
+// on one of these rerolls to a different color from the same tier fallback.
+const ONE_OF_ONE_ONLY_EYE_COLORS = ['white'];
+function pickEyeColorForPiece(rng, tier, isOneOfOne) {
+  if (isOneOfOne) return pickOneOfOneEyeColor(rng);
+  let choice = pickByRarity(rng, TRAITS.eyeColor, tier);
+  if (ONE_OF_ONE_ONLY_EYE_COLORS.includes(choice.id)) {
+    const pool = TRAITS.eyeColor.filter(e => !ONE_OF_ONE_ONLY_EYE_COLORS.includes(e.id));
+    choice = pickByRarity(rng, pool, tier);
+  }
+  return choice;
+}
+
+// Hair options in this list can ONLY appear on 1/1 pieces — same pattern as
+// ONE_OF_ONE_ONLY_EYE_COLORS above. horns_red stays in the normal TRAITS.hair
+// pool (so tier math and locks keep working), but any non-1/1 draw that
+// lands on it rerolls to a different hair from the same tier fallback.
+const ONE_OF_ONE_ONLY_HAIR = ['horns_red'];
+function pickHairForPiece(rng, tier, isOneOfOne) {
+  let choice = pickByRarity(rng, TRAITS.hair, tier);
+  if (!isOneOfOne && ONE_OF_ONE_ONLY_HAIR.includes(choice.id)) {
+    const pool = TRAITS.hair.filter(h => !ONE_OF_ONE_ONLY_HAIR.includes(h.id));
+    choice = pickByRarity(rng, pool, tier);
+  }
+  return choice;
+}
+
+// Tag trait uses its own rng stream so adding it never shifts any other pick.
+function pickTag(seed, index, accessoryId, lockIds) {
+  if (accessoryId === 'graffiti_tag') return TRAITS.tag[1];
+  const pool = lockIds && lockIds.length ? TRAITS.tag.filter(t => lockIds.includes(t.id)) : TRAITS.tag;
+  return weightedPick(mulberry32((seed ?? 0) * 100003 + index + 97), pool.length ? pool : TRAITS.tag);
+}
+
+function fixHair(hair, seed, index) {
+  if (!hair || !hair.retired) return hair;
+  return weightedPick(mulberry32((seed ?? 0) * 100003 + index + 419), TRAITS.hair.filter(h => !h.retired && !ONE_OF_ONE_ONLY_HAIR.includes(h.id)));
+}
+function fixMouth(mouth, seed, index) {
+  if (!mouth || !mouth.retired) return mouth;
+  return weightedPick(mulberry32((seed ?? 0) * 100003 + index + 313), TRAITS.mouth.filter(m => !m.retired));
+}
+function pickBuild(seed, index, lockIds) {
+  const pool = lockIds && lockIds.length ? TRAITS.build.filter(t => lockIds.includes(t.id)) : TRAITS.build;
+  return weightedPick(mulberry32((seed ?? 0) * 100003 + index + 131), pool.length ? pool : TRAITS.build);
+}
+// half-width and corner radius of the shoulders for each build (none of them as wide as the old,
+// squat 1.38x-head bust, so no build reads compressed)
+function buildDims(buildId, headRx) {
+  if (buildId === 'round') { const Wb = Math.max(80, headRx * 1.18); return { Wb, r: Math.min(Wb * 0.92, 82) }; }
+  // boxy: broad but not a block — rounder corners and shoulders that slope down from the neck
+  if (buildId === 'boxy')  return { Wb: Math.max(86, headRx * 1.26), r: 40, sl: 18 };
+  return { Wb: Math.max(84, headRx * 1.25), r: 60 };
+}
+
+function generatePiece(index, seed, tier, opts) {
+  const rng = mulberry32((seed ?? 0) * 100003 + index);
+  const t = tier || 'any';
+  const isOneOfOne = !!(opts && opts.isOneOfOne);
+
+  // 1/1s get a direct shot at a full signature combo before the normal
+  // per-trait picks happen at all.
+  const sigOverride = maybeSignatureCombo(rng, isOneOfOne);
+
+  const background = sigOverride ? sigOverride.background : (isOneOfOne ? pickOneOfOneBackground(rng) : pickByRarity(rng, TRAITS.background, t));
+  const headShape   = sigOverride ? sigOverride.headShape  : pickByRarity(rng, TRAITS.headShape, t);
+  const headFill    = sigOverride ? sigOverride.headFill   : (isOneOfOne ? pickOneOfOneHeadFill(rng) : pickByRarity(rng, TRAITS.headFill, t));
+  const hair        = sigOverride ? sigOverride.hair       : pickHairForPiece(rng, t, isOneOfOne);
+  const eyeColor    = sigOverride ? sigOverride.eyeColor   : pickEyeColorForPiece(rng, t, isOneOfOne);
+  const resolvedBackground = sigOverride ? sigOverride.background : resolveEyeBackgroundConflict(background, eyeColor, rng);
+  const eyeStyle    = sigOverride ? sigOverride.eyeStyle   : pickByRarity(rng, TRAITS.eyeStyle, t);
+  const mouth       = sigOverride ? sigOverride.mouth      : pickByRarity(rng, TRAITS.mouth, t);
+  const clothing    = sigOverride ? sigOverride.clothing   : pickByRarity(rng, TRAITS.clothing, t);
+  const accessory   = sigOverride ? sigOverride.accessory  : pickByRarity(rng, TRAITS.accessory, t);
+  let expression    = sigOverride ? sigOverride.expression : pickByRarity(rng, TRAITS.expression, t);
+  const inkStyle    = sigOverride ? sigOverride.inkStyle   : pickByRarity(rng, TRAITS.inkStyle, t);
+
+  let picks = { background: resolvedBackground, headShape, headFill, hair, eyeColor, eyeStyle, mouth, clothing, accessory, expression, inkStyle };
+  // Non-1/1 pieces can never exactly reproduce a signature combo — if the
+  // natural picks happen to land on one, expression mutates to break it.
+  if (!isOneOfOne) picks = breakSignatureMatch(picks, rng, false);
+  picks.tag = pickTag(seed, index, picks.accessory.id);
+  picks.build = pickBuild(seed, index);
+  picks.mouth = fixMouth(picks.mouth, seed, index);
+  picks.hair = fixHair(picks.hair, seed, index);
+
+  const svg = renderFromTraits(picks, index, seed, { isOneOfOne });
+
+  return {
+    index, svg, tier: t,
+    traits: {
+      background: picks.background.id, headShape: picks.headShape.id, headFill: picks.headFill.id, hair: picks.hair.id,
+      eyeColor: picks.eyeColor.id, eyeStyle: picks.eyeStyle.id, mouth: picks.mouth.id, clothing: picks.clothing.id,
+      accessory: picks.accessory.id, expression: picks.expression.id, inkStyle: picks.inkStyle.id, tag: picks.tag.id, build: picks.build.id
+    },
+    rarity: {
+      background: picks.background.rarity, headShape: picks.headShape.rarity, headFill: picks.headFill.rarity, hair: picks.hair.rarity,
+      eyeColor: picks.eyeColor.rarity, eyeStyle: picks.eyeStyle.rarity, mouth: picks.mouth.rarity, clothing: picks.clothing.rarity,
+      accessory: picks.accessory.rarity, expression: picks.expression.rarity, inkStyle: picks.inkStyle.rarity, tag: picks.tag.rarity, build: picks.build.rarity
+    }
+  };
+}
+
+function generateBatch(count, seed, tier) {
+  const out = [];
+  for (let i = 1; i <= count; i++) out.push(generatePiece(i, seed, tier));
+  return out;
+}
+
+function shadeColor(hex, percent) {
+  const num = parseInt(hex.replace('#',''), 16);
+  let r=(num>>16)&0xff, g=(num>>8)&0xff, b=num&0xff;
+  const t=percent<0?0:255, p=Math.abs(percent)/100;
+  r=Math.round((t-r)*p)+r; g=Math.round((t-g)*p)+g; b=Math.round((t-b)*p)+b;
+  return '#'+[r,g,b].map(v=>v.toString(16).padStart(2,'0')).join('');
+}
+
+// ---------- eye color / background conflict resolution ----------
+// White starburst eyes are nearly invisible against the light/white backgrounds
+// — the glow and the fill both read as white-on-white. When that combo would
+// occur, the background rerolls to one of the dark/mid options instead. Eye
+// color is left alone (it's the more central trait); only background moves.
+const LIGHT_BACKGROUND_IDS = ['white_dots','white_clean','light_hatch','cross_hatch','scribble','chaos'];
+const DARK_BACKGROUND_FALLBACK_IDS = ['ink_wash','black_splat','black_clean','grey_wash','matte_black','matte_black_stars','matte_black_wash','matte_black_splat','matte_black_red_stars'];
+function resolveEyeBackgroundConflict(background, eyeColor, rng) {
+  if (eyeColor.id === 'white' && LIGHT_BACKGROUND_IDS.includes(background.id)) {
+    const pool = TRAITS.background.filter(b => DARK_BACKGROUND_FALLBACK_IDS.includes(b.id));
+    return weightedPick(rng, pool);
+  }
+  return background;
+}
+
+// ---------- 1/1-exclusive signature combos ----------
+// A full, exact 11-trait combination reserved for 1/1s. Regular generation
+// can never land on the exact same combo — if it would, one low-impact trait
+// (expression) mutates to break the match. 1/1 generation gets a real,
+// direct chance to hit the signature outright, bypassing the usual per-trait
+// randomization for that piece. Add more entries here for future signatures.
+const ONE_OF_ONE_SIGNATURE_COMBOS = [
+  {
+    name: 'ghostwriter',
+    background: 'black_clean', headShape: 'elongated', headFill: 'hatch_shade', hair: 'long_wild',
+    eyeColor: 'white', eyeStyle: 'starburst_lg', mouth: 'grin', clothing: 'suit',
+    accessory: 'glasses', expression: 'goofy', inkStyle: 'heavy_ink'
+  },
+  {
+    name: 'ghostwriter_starlit',
+    background: 'matte_black_stars', headShape: 'elongated', headFill: 'hatch_shade', hair: 'long_wild',
+    eyeColor: 'white', eyeStyle: 'starburst_lg', mouth: 'grin', clothing: 'suit',
+    accessory: 'glasses', expression: 'goofy', inkStyle: 'heavy_ink'
+  }
+];
+const SIGNATURE_TRAIT_KEYS = ['background','headShape','headFill','hair','eyeColor','eyeStyle','mouth','clothing','accessory','expression','inkStyle'];
+
+// Resolves a signature's id strings into actual trait objects from TRAITS.
+function resolveSignatureCombo(sig) {
+  const out = {};
+  SIGNATURE_TRAIT_KEYS.forEach(k => { out[k] = TRAITS[k].find(t => t.id === sig[k]); });
+  return out;
+}
+
+// 1/1s get a flat chance (per signature) to land on that exact combo directly.
+function maybeSignatureCombo(rng, isOneOfOne) {
+  if (!isOneOfOne) return null;
+  for (const sig of ONE_OF_ONE_SIGNATURE_COMBOS) {
+    if (rng() < 0.06) return resolveSignatureCombo(sig); // ~6% chance per signature
+  }
+  return null;
+}
+
+// Checks a picked trait-id set against every signature; true if it's an exact match.
+function matchesAnySignature(traitIds) {
+  return ONE_OF_ONE_SIGNATURE_COMBOS.some(sig =>
+    SIGNATURE_TRAIT_KEYS.every(k => traitIds[k] === sig[k])
+  );
+}
+
+// If a NON-1/1 piece's naturally-picked traits exactly match a signature,
+// mutate expression (a low-visual-impact trait) to any other value so the
+// exact combo stays 1/1-exclusive. Skipped if expression is explicitly
+// locked by the user — an explicit lock is a deliberate choice and wins.
+function breakSignatureMatch(picks, rng, expressionLocked) {
+  const ids = {}; SIGNATURE_TRAIT_KEYS.forEach(k => ids[k] = picks[k].id);
+  if (!matchesAnySignature(ids)) return picks;
+  if (expressionLocked) return picks;
+  const alt = TRAITS.expression.filter(e => e.id !== picks.expression.id);
+  if (alt.length) picks.expression = weightedPick(rng, alt);
+  return picks;
+}
+
+const ONE_OF_ONE_EXCLUDED = [];
+
+// 1/1 eye color gets its own curated weighting instead of just "whatever is
+// rare-tier." Red and blue lead, orange has real presence, black gets a
+// modest slot (it's the base/default look for the general collection, so it
+// stays a minority here rather than dominating), purple is deliberately
+// scarce (5%), white sits between. Regular (non-1/1) generation is untouched
+// — this table only governs 1/1 selection.
+const ONE_OF_ONE_EYE_WEIGHTS = [
+  { id: 'red',    weight: 27 },
+  { id: 'blue',   weight: 27 },
+  { id: 'orange', weight: 22 },
+  { id: 'black',  weight: 11 },
+  { id: 'white',  weight: 8  },
+  { id: 'purple', weight: 12 },
+  { id: 'green',  weight: 14 }
+];
+function pickOneOfOneEyeColor(rng) {
+  const total = ONE_OF_ONE_EYE_WEIGHTS.reduce((s,w)=>s+w.weight,0);
+  let r = rng()*total;
+  for (const w of ONE_OF_ONE_EYE_WEIGHTS) {
+    if (r < w.weight) return TRAITS.eyeColor.find(e=>e.id===w.id);
+    r -= w.weight;
+  }
+  return TRAITS.eyeColor.find(e=>e.id===ONE_OF_ONE_EYE_WEIGHTS[ONE_OF_ONE_EYE_WEIGHTS.length-1].id);
+}
+
+// 1/1 background gets its own curated weighting too — matte_black_stars leads
+// heavily (70%), with the remaining 30% spread across the other true-black
+// and near-black options. Regular generation is untouched.
+// 75% dark (spread across every dark option), 25% grey / paper
+const ONE_OF_ONE_BACKGROUND_WEIGHTS = [
+  { id: 'matte_black_stars',     weight: 11 },
+  { id: 'matte_black_red_stars', weight: 10  },
+  { id: 'matte_black_wash',      weight: 10  },
+  { id: 'matte_black_splat',     weight: 10  },
+  { id: 'matte_black',           weight: 9  },
+  { id: 'ink_wash',              weight: 9  },
+  { id: 'black_splat',           weight: 9  },
+  { id: 'black_clean',           weight: 7  },
+  { id: 'white_dots',            weight: 3  },
+  { id: 'grey_wash',             weight: 4  },
+  { id: 'white_clean',           weight: 4  },
+  { id: 'light_hatch',           weight: 4  },
+  { id: 'cross_hatch',           weight: 3  },
+  { id: 'scribble',              weight: 3  },
+  { id: 'chaos',                 weight: 4  }
+];
+function pickOneOfOneBackground(rng) {
+  const total = ONE_OF_ONE_BACKGROUND_WEIGHTS.reduce((s,w)=>s+w.weight,0);
+  let r = rng()*total;
+  for (const w of ONE_OF_ONE_BACKGROUND_WEIGHTS) {
+    if (r < w.weight) return TRAITS.background.find(b=>b.id===w.id);
+    r -= w.weight;
+  }
+  return TRAITS.background.find(b=>b.id===ONE_OF_ONE_BACKGROUND_WEIGHTS[0].id);
+}
+
+// 1/1 head fill gets its own curated weighting too — 'outline' (a fully
+// transparent head, just the silhouette) is common-tier for the general
+// collection, which structurally excluded it from 1/1s entirely under plain
+// rare-tier forcing. It leads heavily here instead; the rest spread across
+// the shaded/solid options for variety.
+const ONE_OF_ONE_HEADFILL_WEIGHTS = [
+  { id: 'outline',     weight: 20 },
+  { id: 'hatch_shade', weight: 18 },
+  { id: 'light_shade', weight: 18 },
+  { id: 'heavy_shade', weight: 16 },
+  { id: 'ink_black',   weight: 14 },
+  { id: 'splatter',    weight: 14 }
+];
+function pickOneOfOneHeadFill(rng) {
+  const total = ONE_OF_ONE_HEADFILL_WEIGHTS.reduce((s,w)=>s+w.weight,0);
+  let r = rng()*total;
+  for (const w of ONE_OF_ONE_HEADFILL_WEIGHTS) {
+    if (r < w.weight) return TRAITS.headFill.find(h=>h.id===w.id);
+    r -= w.weight;
+  }
+  return TRAITS.headFill.find(h=>h.id===ONE_OF_ONE_HEADFILL_WEIGHTS[0].id);
+}
+const CHAIN_THEMES = { bitcoin: '#f7931a', ethereum: '#627eea', robinhood: '#00c805' };
+
+
+// ---------- unique character names ----------
+// Every piece in a collection gets its own name. Names are a bijective shuffle of
+// FIRST x LAST (an affine permutation mod N, keyed by the seed), so within one
+// collection no two pieces can ever share a name. Past N pieces a roman numeral
+// is appended (II, III, ...), which keeps them unique at any supply.
+const NAME_PARTS = (function () {
+  // real-sounding names: everyday first names (or street nicknames / dog names) with real surnames
+  const FIRST = ["Barnaby", "Bartholomew", "Clementine", "Cornelius", "Dudley", "Eugene", "Fern", "Fitz", "Gertie", "Gus", "Horace", "Ignatius", "Juniper", "Lolly", "Mortimer", "Murray", "Nell", "Ozzie", "Percy", "Pip", "Prudence", "Rupert", "Sybil", "Tilly", "Ursula", "Wilbur", "Winnie", "Archie", "Bertie", "Dot", "Elmer", "Ferdinand", "Gladys", "Hubert", "Ida", "Mavis", "Neville", "Opal", "Quincy", "Reggie", "Rosco", "Sid", "Thaddeus", "Vernon", "Wally", "Zelda", "Agatha", "Basil", "Clem", "Doris", "Ernest", "Flossie", "Gideon", "Hattie", "Jethro", "Lionel", "Myrtle", "Norbert", "Ollie", "Phineas"];
+  const LAST = ["Applegate", "Bramble", "Buckley", "Cobb", "Dabney", "Figg", "Gribble", "Hobbs", "Huckabee", "Jolley", "Kettle", "Lark", "Marlowe", "Mudge", "Nibley", "Oddie", "Plum", "Pickett", "Quill", "Rudd", "Scruggs", "Snodgrass", "Tuttle", "Wiggins", "Winkle", "Blythe", "Bunting", "Chubb", "Doolittle", "Fudge", "Goodbody", "Hopwood", "Inkster", "Jessop", "Kipling", "Littlejohn", "Merriweather", "Noakes", "Otterbury", "Peabody", "Pocket", "Ramsbottom", "Sprout", "Thistlewood", "Underhill", "Wigglesworth", "Bottomley", "Crabtree", "Dimmock", "Fairweather", "Pickering", "Finch", "Pruitt", "Tibbs", "Higgins", "Pettigrew", "Crumb", "Popplewell", "Sidebottom", "Twitchell"];
+  return { first: FIRST, last: LAST };
+})();
+function characterName(index, seed) {
+  const F = NAME_PARTS.first, L = NAME_PARTS.last, N = F.length * L.length;
+  let h = ((seed >>> 0) ^ 0x9e3779b9) >>> 0;
+  const next = () => { h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) >>> 0; h = (h ^ (h + Math.imul(h ^ (h >>> 7), 0x297a2d39))) >>> 0; return (h ^ (h >>> 14)) >>> 0; };
+  const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+  let a = (next() % (N - 1)) + 1; while (gcd(a, N) !== 1) a = (a % (N - 1)) + 1;
+  const b = next() % N;
+  const i0 = Math.max(0, (index | 0) - 1), k = i0 % N, cycle = Math.floor(i0 / N);
+  const m = (a * k + b) % N;
+  // second mixing round (bijective per row/column) so neighbouring pieces don't read alphabetically
+  const nF = F.length, nL = L.length;
+  let c = (next() % (nF - 1)) + 1; while (gcd(c, nF) !== 1) c = (c % (nF - 1)) + 1;
+  let d = (next() % (nL - 1)) + 1; while (gcd(d, nL) !== 1) d = (d % (nL - 1)) + 1;
+  // first names cycle through the whole list before any repeats (k mod nF is a bijection), and each
+  // block of nF pieces gets a fresh surname shuffle: (k mod nF, k div nF) -> (first, last) stays one-to-one
+  void m;
+  const fi = (c * (k % nF) + b) % nF;
+  let e = (next() % (nL - 1)) + 1; while (gcd(e, nL) !== 1) e = (e % (nL - 1)) + 1; // coprime, so surnames spread evenly
+  const li = (d * Math.floor(k / nF) + e * fi + b) % nL;
+  const roman = (n) => { let r = '', v = [[1000,'M'],[900,'CM'],[500,'D'],[400,'CD'],[100,'C'],[90,'XC'],[50,'L'],[40,'XL'],[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']]; for (const [x, s] of v) while (n >= x) { r += s; n -= x; } return r; };
+  return F[fi] + ' ' + L[li] + (cycle ? ' ' + roman(cycle + 1) : '');
+}
+
+const api = { characterName, generatePiece, generateBatch, TRAITS, TIER_FALLBACK,
+  renderFromTraits,
+  mulberry32, weightedPick, pickByRarity, shadeColor,
+  smoothPath, roughPath, roughLine, roughEllipse, roughRect, hatchLines, formHatch,
+  ONE_OF_ONE_EXCLUDED, CHAIN_THEMES, pickTag, pickBuild, fixMouth, fixHair,
+  ONE_OF_ONE_EYE_WEIGHTS, pickOneOfOneEyeColor,
+  ONE_OF_ONE_BACKGROUND_WEIGHTS, pickOneOfOneBackground,
+  ONE_OF_ONE_HEADFILL_WEIGHTS, pickOneOfOneHeadFill,
+  ONE_OF_ONE_ONLY_EYE_COLORS, pickEyeColorForPiece,
+  ONE_OF_ONE_ONLY_HAIR, pickHairForPiece,
+  LIGHT_BACKGROUND_IDS, DARK_BACKGROUND_FALLBACK_IDS, resolveEyeBackgroundConflict,
+  ONE_OF_ONE_SIGNATURE_COMBOS, SIGNATURE_TRAIT_KEYS, resolveSignatureCombo,
+  maybeSignatureCombo, matchesAnySignature, breakSignatureMatch };
+// Browser detection: check for a real DOM (`document` with createElement) rather
+// than inferring Node from "no module var" — some sandboxed preview environments
+// define a stray `module` object for their own bundling, which would otherwise
+// misdirect this export to module.exports and silently skip window.InkGen.
+const hasRealDOM = typeof document !== 'undefined' && typeof document.createElement === 'function';
+if (hasRealDOM && typeof window !== 'undefined') {
+  window.InkGen = api;
+}
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = api;
+}

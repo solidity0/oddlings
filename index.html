@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Oddlings — Whitelist</title>
+<meta name="description" content="Hand-inked characters with starburst eyes. Beat one in a staring contest, then apply for the whitelist.">
+<meta property="og:title" content="Oddlings — Whitelist">
+<meta property="og:description" content="Hand-inked characters with starburst eyes. Beat one in a staring contest, then apply for the whitelist.">
+<meta name="theme-color" content="#0e0a10">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<style>:root{--accent:#ff4fd8;--accent-2:#ffb02e;--bg:#0e0a10;}</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#top"><span class="c-name">Oddlings</span></a>
+  <nav class="social" id="social"></nav>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <p class="eyebrow">Whitelist is open</p>
+    <h1><span class="c-name">Oddlings</span></h1>
+    <p class="tagline">Hand-inked characters with starburst eyes. Beat one in a staring contest, then apply for the whitelist.</p>
+    <ol class="steps">
+      <li><span>1</span>Win a staring contest</li>
+      <li><span>2</span>Get your piece</li>
+      <li><span>3</span>Apply for whitelist</li>
+    </ol>
+    <a class="btn primary" href="#play">Start staring</a>
+  </section>
+
+  <section id="play" class="panel">
+    <h2>Staring contest</h2>
+    <p class="hint" id="play-hint">Hold the button and keep staring for 5 seconds. It will try to make you look away.</p>
+    <div id="stage" class="stage"></div>
+  </section>
+
+  <section id="pass" class="panel" hidden>
+    <h2>Your piece</h2>
+    <div class="pass">
+      <div class="pass-art"><img id="pass-img" alt="Your piece"></div>
+      <div class="pass-info">
+        <p class="pass-name" id="pass-name"></p>
+        <ul class="traits" id="pass-traits"></ul>
+        <p class="fine">A preview from the real <span class="c-name">Oddlings</span> generator. It isn't the final mint.</p>
+        <div class="row">
+          <button class="btn" id="save-png" type="button">Save image</button>
+          <button class="btn ghost" id="replay" type="button">Play again</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="apply" class="panel locked">
+    <h2>Apply for whitelist</h2>
+    <p class="hint" id="apply-lock">Play above first. Your piece goes in with your application.</p>
+    <form id="apply-form" novalidate>
+      <label>Wallet address
+        <input name="wallet" id="f-wallet" autocomplete="off" spellcheck="false" placeholder="Paste your wallet address" required>
+        <small class="err" data-for="wallet"></small>
+      </label>
+      <label>X (Twitter) handle
+        <input name="x" id="f-x" autocomplete="off" spellcheck="false" placeholder="@yourhandle" required>
+        <small class="err" data-for="x"></small>
+      </label>
+      <label>Discord username
+        <input name="discord" id="f-discord" autocomplete="off" spellcheck="false" placeholder="yourname" required>
+        <small class="err" data-for="discord"></small>
+      </label>
+      <label><span id="q-label">Why do you want an Oddling?</span>
+        <textarea name="answer" id="f-answer" rows="3" maxlength="500" required></textarea>
+        <small class="err" data-for="answer"></small>
+      </label>
+      <label class="hp" aria-hidden="true">Leave empty <input name="website" tabindex="-1" autocomplete="off"></label>
+      <button class="btn primary" type="submit" id="submit">Submit application</button>
+      <p class="status" id="status" role="status"></p>
+    </form>
+  </section>
+
+  <section id="done" class="panel" hidden>
+    <h2>You're in the queue</h2>
+    <p>Your application for <span class="c-name">Oddlings</span> was received. Results go out on X and Discord.</p>
+    <a class="btn primary" id="share-x" target="_blank" rel="noopener">Share on X</a>
+  </section>
+</main>
+
+<footer class="foot"><span class="c-name">Oddlings</span> · whitelist</footer>
+
+<div class="toast" id="toast" role="status"></div>
+<script src="config.js"></script>
+<script src="engine.js"></script>
+<script src="app.js"></script>
+<script src="play.js"></script>
+</body>
+</html>
