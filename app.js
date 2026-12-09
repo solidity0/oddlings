@@ -429,6 +429,22 @@
 
   function drawReqs() {
     const list = $('#reqs'); if (!list) return;
+    // not set up yet (no sheet): show what's coming, nothing to do
+    if (!cfg.sheetEndpoint && !dcOn) {
+      const xh0 = String(cfg.xHandle || '').replace(/^@/, '');
+      const soon = [['Verify your X account', 'You’ll post a one-time code from your X account. It’s also how you log back in to check your spot.'],
+        [xh0 ? 'Follow @' + xh0 + ' on X' : 'Follow ' + (cfg.name || 'us') + ' on X', 'The account goes up soon.'],
+        ['Like and repost the pinned post', 'Coming with the account.']];
+      list.innerHTML = '';
+      soon.forEach(([label, hint], i) => {
+        const li = el('li', 'req wait');
+        li.innerHTML = '<span class="req-n">' + (i + 1) + '</span><div class="req-body"><b class="req-label"></b><small class="req-hint"></small></div><span class="req-mark" aria-hidden="true"></span>';
+        li.querySelector('.req-label').textContent = label; li.querySelector('.req-hint').textContent = hint;
+        list.appendChild(li);
+      });
+      const n = $('#reqs-note'); if (n) n.textContent = 'Applications open soon. Check back here when they do.';
+      return;
+    }
     const items = reqItems(), t = tasks(), xh = String(cfg.xHandle || '').replace(/^@/, '');
     const keepEmbeds = [];
     list.innerHTML = '';
