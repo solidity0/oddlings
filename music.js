@@ -71,6 +71,9 @@
   const track = TRACKS[slug] || TRACKS.drifters;
 
   // ---------------------------------------------------------------- synth
+  // a quarter second of silence (WAV), played in a loop so iPhones treat the page as media playback
+  const SILENT = 'data:audio/wav;base64,UklGRvQHAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YdAHAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
+  let unlockEl = null;
   let ac = null, master = null, echoIn = null, noiseBuf = null, playing = false, timer = 0, step = 0, nextT = 0, audioEl = null;
   const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
   function setup() {
@@ -163,6 +166,12 @@
       return;
     }
     if (!ac) setup();
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* not supported */ }
+    if (!unlockEl) {
+      unlockEl = document.createElement('audio');
+      unlockEl.src = SILENT; unlockEl.loop = true; unlockEl.setAttribute('playsinline', ''); unlockEl.preload = 'auto';
+    }
+    unlockEl.play().catch(() => {});
     ac.resume();
     master.gain.cancelScheduledValues(ac.currentTime);
     master.gain.setTargetAtTime(track.vol * 0.8, ac.currentTime, 1.2);
@@ -177,7 +186,7 @@
     master.gain.cancelScheduledValues(ac.currentTime);
     master.gain.setTargetAtTime(0, ac.currentTime, 0.25);
     clearInterval(timer);
-    setTimeout(() => { if (!playing) ac.suspend(); }, 1200);
+    setTimeout(() => { if (!playing) { ac.suspend(); if (unlockEl) unlockEl.pause(); } }, 1200);
   }
   const wanted = () => localStorage.getItem(KEY) !== 'off';
 
@@ -192,26 +201,33 @@
   }
   btn.addEventListener('click', () => {
     if (playing) { stop(); localStorage.setItem(KEY, 'off'); }
-    else { start(); localStorage.setItem(KEY, 'on'); }
+    else { start(); localStorage.setItem(KEY, 'on'); off(); }
+    if (playing && ac && ac.state !== 'running') ac.resume();
   });
   const top = document.querySelector('.top');
   if (top) top.insertBefore(btn, top.querySelector('.dc-top'));
   draw();
 
   // start on the first tap or key press (browsers block sound before that), unless they turned it off
+  const UNLOCK = ['touchend', 'pointerup', 'click', 'keydown'];
   function first(e) {
     if (btn.contains(e.target)) return off();
-    if (wanted()) start();
-    off();
+    if (!wanted()) return off();
+    if (!playing) start();
+    else if (ac && ac.state !== 'running') ac.resume();
+    if (unlockEl && unlockEl.paused) unlockEl.play().catch(() => {});
+    const ok = cfg.musicUrl ? audioEl && !audioEl.paused : ac && ac.state === 'running';
+    if (ok) off();
+    else if (ac) ac.resume().then(() => { if (ac.state === 'running') off(); }).catch(() => {});
   }
-  function off() { ['pointerdown', 'keydown'].forEach((t) => document.removeEventListener(t, first, true)); }
-  ['pointerdown', 'keydown'].forEach((t) => document.addEventListener(t, first, true));
+  function off() { UNLOCK.forEach((t) => document.removeEventListener(t, first, true)); }
+  UNLOCK.forEach((t) => document.addEventListener(t, first, true));
 
   // quiet while the tab is in the background
   document.addEventListener('visibilitychange', () => {
     if (!playing) return;
     if (audioEl) { document.hidden ? audioEl.pause() : audioEl.play().catch(() => {}); return; }
-    if (ac) document.hidden ? ac.suspend() : ac.resume();
+    if (ac) { if (document.hidden) ac.suspend(); else { ac.resume(); if (unlockEl) unlockEl.play().catch(() => {}); } }
   });
   window.WLMusic = { start, stop, get playing() { return playing; }, track };
 })();
