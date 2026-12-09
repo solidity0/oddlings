@@ -98,3 +98,6 @@ input:focus,textarea:focus{border-color:var(--accent);box-shadow:none;outline:no
 .dc-switch{border-radius:999px;font-family:'Courier Prime',monospace}
 #me .btn.ghost{color:#1b1a17;border-color:#1b1a17}
 .dc-field.on{padding-right:96px;background-position:right 18px center}.dc-switch{position:relative;z-index:1;background:#fff}
+/* music: a typewritten ward-radio tag with a red recording light */
+.top .mu-btn{border:1px dashed #e9e4d866;border-radius:0;font:400 15px/1 'Special Elite',monospace;letter-spacing:.1em;text-transform:uppercase;padding:7px 11px;color:var(--bone);opacity:1}
+.top .mu-btn.on{border-style:solid;border-color:var(--accent);color:#fff;box-shadow:inset 0 0 0 1px #c1121f55}

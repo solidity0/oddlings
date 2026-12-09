@@ -30,7 +30,11 @@
         { inst: 'pad', oct: 0, vol: 0.06, type: 'sawtooth', cut: 1400 },
         { inst: 'kick', vol: 0.45, pat: 'x...x...x...x...' },
         { inst: 'hat', vol: 0.05, pat: '..x...x...x...x.' },
-        { inst: 'snare', vol: 0.14, pat: '....x.......x...' }
+        { inst: 'snare', vol: 0.14, pat: '....x.......x...' },
+        // the machine talking: data blips, a dial-up chirp now and then, someone typing
+        { inst: 'blip', vol: 0.07, chance: 0.6, pat: ['..x.....x..x....', '......x.....x..x'] },
+        { inst: 'modem', vol: 0.05, chance: 0.55, pat: ['................', '................', 'x...............', '................'] },
+        { inst: 'type', vol: 0.09, chance: 0.75, pat: ['x.......x.......', '....x.......x...'] }
       ] },
     // Ward 13: an out-of-tune music box waltz over a low drone, a slow heartbeat
     oddlings: { bpm: 80, steps: 12, root: 64, scale: [0, 2, 3, 5, 7, 8, 11], prog: [0, 3, 4, 0], vol: 0.5,
@@ -47,7 +51,10 @@
         { inst: 'kick', vol: 0.5, pat: 'x...x...x...x...' },
         { inst: 'clank', vol: 0.13, pat: '..x...x...x..x.x' },
         { inst: 'hat', vol: 0.05, pat: 'xxxxxxxxxxxxxxxx' },
-        { inst: 'snare', vol: 0.16, pat: '....x.......x...' }
+        { inst: 'snare', vol: 0.16, pat: '....x.......x...' },
+        // the bots on the line: beep-boop chatter and servo whirrs
+        { inst: 'bleep', vol: 0.09, chance: 0.75, pat: ['......x.........', '..............x.', '...x............', '..........x.....'] },
+        { inst: 'servo', vol: 0.08, chance: 0.65, pat: ['................', '........x.......', '................', 'x...............'] }
       ] },
     // embers and howls: deep sub drone, slow gliding howl, heartbeat, crackling fire
     'ink-pups': { bpm: 66, root: 54, scale: [0, 2, 3, 5, 7, 8, 10], prog: [0, 5, 3, 4], vol: 0.5,
@@ -56,7 +63,11 @@
         { inst: 'drone', oct: -1, vol: 0.14 },
         { inst: 'pad', oct: 0, vol: 0.05, type: 'sawtooth', cut: 500 },
         { inst: 'kick', vol: 0.45, pat: 'x.o.............' },
-        { inst: 'crackle', vol: 0.09 }
+        { inst: 'crackle', vol: 0.09 },
+        // the pack: barks (sometimes a double woof), a low growl, a whine
+        { inst: 'bark', vol: 0.2, chance: 0.8, pat: ['................', '........x.......', '................', '....x.......x...'] },
+        { inst: 'growl', vol: 0.12, chance: 0.6, pat: ['x...............', '................', '........x.......', '................'] },
+        { inst: 'whine', vol: 0.05, chance: 0.5, pat: ['................', '................', '................', '........x.......'] }
       ] },
     // spooky chiptune: square lead, triangle bass, noise drums
     grimkin: { bpm: 124, root: 55, scale: [0, 2, 3, 5, 7, 8, 11], prog: [0, 3, 4, 0], vol: 0.36,
@@ -123,6 +134,75 @@
       g.gain.setValueAtTime(p.vol * v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.32); o.connect(g); out(p, g); o.start(t); o.stop(t + 0.35); },
     snare: (p, t, v) => noise(p, t, 0.16, 'bandpass', 1800, 0.8, p.vol * v),
     hat: (p, t, v) => noise(p, t, 0.04, 'highpass', 7000, 0.7, p.vol * v),
+    // ---- dogs
+    bark: (p, t, v) => {
+      const one = (at, k) => {
+        const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
+        o.type = 'sawtooth'; o.frequency.setValueAtTime(560 * k, at); o.frequency.exponentialRampToValueAtTime(240 * k, at + 0.13);
+        f.type = 'bandpass'; f.frequency.value = 950 * k; f.Q.value = 1.6;
+        g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(p.vol * v, at + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.17);
+        o.connect(f); f.connect(g); out(p, g); o.start(at); o.stop(at + 0.2);
+        noise(p, at, 0.07, 'bandpass', 1400 * k, 1.2, p.vol * v * 0.7);
+      };
+      const k = 0.85 + Math.random() * 0.3; one(t, k);
+      if (Math.random() < 0.5) one(t + 0.2 + Math.random() * 0.06, k * 1.04);
+    },
+    growl: (p, t, v) => {
+      const o = ac.createOscillator(), lfo = ac.createOscillator(), lg = ac.createGain(), f = ac.createBiquadFilter(), g = ac.createGain(), amp = ac.createGain();
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(78, t); o.frequency.linearRampToValueAtTime(96, t + 0.9);
+      lfo.frequency.value = 26; lg.gain.value = 0.5; amp.gain.value = 0.5; lfo.connect(lg); lg.connect(amp.gain);
+      f.type = 'lowpass'; f.frequency.value = 520; f.Q.value = 3;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(p.vol * v, t + 0.25); g.gain.setValueAtTime(p.vol * v, t + 0.8); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.3);
+      o.connect(amp); amp.connect(f); f.connect(g); out(p, g);
+      o.start(t); lfo.start(t); o.stop(t + 1.35); lfo.stop(t + 1.35);
+    },
+    whine: (p, t, v) => {
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(850, t); o.frequency.exponentialRampToValueAtTime(1350, t + 0.25); o.frequency.exponentialRampToValueAtTime(950, t + 0.6);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(p.vol * v, t + 0.08); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.65);
+      o.connect(g); out(p, g); o.start(t); o.stop(t + 0.7);
+    },
+    // ---- robots
+    bleep: (p, t, v) => {
+      const n = 2 + Math.floor(Math.random() * 4); let at = t;
+      for (let i = 0; i < n; i++) {
+        const len = 0.04 + Math.random() * 0.06, o = ac.createOscillator(), g = ac.createGain();
+        o.type = Math.random() < 0.5 ? 'square' : 'sine';
+        const a = 500 + Math.random() * 1900; o.frequency.setValueAtTime(a, at); o.frequency.exponentialRampToValueAtTime(a * (0.6 + Math.random() * 1.2), at + len);
+        g.gain.setValueAtTime(p.vol * v, at); g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+        o.connect(g); out(p, g); o.start(at); o.stop(at + len + 0.02);
+        at += len + 0.015 + Math.random() * 0.03;
+      }
+    },
+    servo: (p, t, v) => {
+      const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain(), up = Math.random() < 0.5;
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(up ? 160 : 380, t); o.frequency.linearRampToValueAtTime(up ? 380 : 170, t + 0.35); o.frequency.linearRampToValueAtTime(up ? 300 : 210, t + 0.5);
+      f.type = 'lowpass'; f.frequency.value = 1300; f.Q.value = 4;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(p.vol * v, t + 0.04); g.gain.setValueAtTime(p.vol * v, t + 0.42); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+      o.connect(f); f.connect(g); out(p, g); o.start(t); o.stop(t + 0.6);
+      noise(p, t, 0.5, 'bandpass', 3000, 2, p.vol * v * 0.25);
+    },
+    // ---- the glyph machine
+    blip: (p, t, v) => {
+      const n = 1 + Math.floor(Math.random() * 3);
+      for (let i = 0; i < n; i++) {
+        const at = t + i * 0.05, o = ac.createOscillator(), g = ac.createGain();
+        o.type = 'sine'; o.frequency.value = 1800 + Math.floor(Math.random() * 6) * 400;
+        g.gain.setValueAtTime(p.vol * v, at); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.035);
+        o.connect(g); out(p, g); o.start(at); o.stop(at + 0.05);
+      }
+    },
+    modem: (p, t, v) => {
+      const o = ac.createOscillator(), m = ac.createOscillator(), mg = ac.createGain(), g = ac.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(1200, t); o.frequency.linearRampToValueAtTime(2300, t + 0.5);
+      m.type = 'square'; m.frequency.value = 40 + Math.random() * 30; mg.gain.value = 380; m.connect(mg); mg.connect(o.frequency);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(p.vol * v, t + 0.03); g.gain.setValueAtTime(p.vol * v, t + 0.45); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+      o.connect(g); out(p, g); o.start(t); m.start(t); o.stop(t + 0.65); m.stop(t + 0.65);
+    },
+    type: (p, t, v) => {
+      let at = t; const n = 3 + Math.floor(Math.random() * 4);
+      for (let i = 0; i < n; i++) { noise(p, at, 0.012, 'highpass', 3500 + Math.random() * 2000, 1, p.vol * v * (0.6 + Math.random() * 0.4)); at += 0.045 + Math.random() * 0.06; }
+    },
     clank: (p, t, v) => { noise(p, t, 0.09, 'bandpass', 3200, 12, p.vol * v * 2); tone(Object.assign({}, p, { vol: p.vol * v * 0.5 }), t, 1180, 0.03, { type: 'square', dec: 0.05, sus: 0.01, rel: 0.05 }); }
   };
   // chord-root scale degree + steps above it -> frequency
@@ -143,6 +223,7 @@
       if (p.inst === 'crackle') { if (Math.random() < 0.55) noise(p, t + Math.random() * sd, 0.012, 'highpass', 2500, 0.5, p.vol * (0.4 + Math.random())); return; }
       const pat = Array.isArray(p.pat) ? p.pat[bar % p.pat.length] : p.pat, c = pat && pat[pos];
       if (!c || c === '.' || c === '-') return;
+      if (p.chance && Math.random() > p.chance) return;
       if (c === 'x' || c === 'o') INST[p.inst](p, t, c === 'o' ? 0.45 : 1);
       else INST[p.inst](p, t, freq(bar, +c, p.oct), sd);
     });
@@ -192,11 +273,16 @@
 
   const btn = document.createElement('button');
   btn.type = 'button'; btn.className = 'mu-btn';
-  btn.innerHTML = '<span class="mu-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="mu-t"></span>';
+  // each site names its music its own way; the icon shows on/off (a crossed-out speaker when off, moving bars when on)
+  const NAME = { drifters: 'Jukebox', glyphs: 'audio.sys', oddlings: 'Ward radio', afterbots: 'Factory radio', 'ink-pups': 'Howls', grimkin: 'Crypt organ' }[slug] || 'Music';
+  btn.innerHTML = '<svg class="mu-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="mu-x" d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>'
+    + '<span class="mu-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="mu-t"></span>';
+  btn.classList.add('mu-' + slug);
   function draw() {
     btn.classList.toggle('on', playing);
     btn.setAttribute('aria-pressed', String(playing));
-    btn.querySelector('.mu-t').textContent = playing ? 'Music on' : 'Music off';
+    btn.querySelector('.mu-t').textContent = NAME;
+    btn.setAttribute('aria-label', NAME + (playing ? ': on' : ': off'));
     btn.title = playing ? 'Turn the music off' : 'Turn the music on';
   }
   btn.addEventListener('click', () => {

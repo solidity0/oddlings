@@ -49,12 +49,36 @@
     $('#pass').hidden = false;
     fitArt();
     $('#apply').hidden = false; // the form only appears once the game is passed
+    lockGame();
     $('#apply').classList.remove('locked');
     $('.pass-art').classList.remove('pop'); void $('.pass-art').offsetWidth; $('.pass-art').classList.add('pop');
     if (!opts.restored) {
       setTimeout(() => $('#pass').scrollIntoView({ behavior: 'smooth', block: 'start' }), 350);
       saveProgress({ passed: true, piece: { name: p.name, id: p.id || '', svg: p.svg, svgStatic: p.svgStatic && p.svgStatic !== p.svg ? p.svgStatic : '', traits: p.traits || {} } });
     }
+  }
+
+  // once the game is passed it can't be played again: the stage is covered by a "done" card
+  const LOCK_TEXT = {
+    oddlings: ['Shift complete', 'You survived the night. Your patient file is below.', 'See my patient file'],
+    grimkin: ['Crypt sealed', 'You caught your GRIMKIN. It is waiting below.', 'See my GRIMKIN']
+  };
+  function lockGame() {
+    const stage = $('#stage'); if (!stage) return;
+    WL.locked = true;
+    const t = LOCK_TEXT[cfg.slug] || ['Passed', 'You passed. Your character is below.', 'See my character'];
+    const r = $('#replay'); if (r) r.hidden = true;
+    document.querySelectorAll('a[href="#play"]').forEach((a) => { a.href = '#pass'; a.textContent = t[2]; });
+    const put = () => {
+      if (stage.querySelector('.stage-done')) return;
+      const d = el('div', 'stage-done', '<p class="big"></p><p class="muted"></p><button class="btn primary" type="button"></button>');
+      d.children[0].textContent = t[0]; d.children[1].textContent = t[1]; d.children[2].textContent = t[2];
+      d.children[2].onclick = () => $('#pass').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      stage.appendChild(d);
+    };
+    put();
+    // games rebuild parts of the stage; keep the card on top whatever they do
+    if (!stage._lockObs) { stage._lockObs = new MutationObserver(() => { put(); const d = stage.querySelector('.stage-done'); if (d && d !== stage.lastElementChild) stage.appendChild(d); }); stage._lockObs.observe(stage, { childList: true }); }
   }
 
   // side by side, the picture is never taller than the details next to it (and never wider than half the card)
@@ -498,12 +522,12 @@
           const text = 'Applying for the ' + (cfg.name || '') + ' whitelist ' + req.xCode + (posts[0] ? ' ' + posts[0].url : ' ' + location.href.split('#')[0]);
           link('Post it on X', 'https://x.com/intent/post?text=' + encodeURIComponent(text), 'primary');
           const inp = el('input', 'rq-input'); inp.id = 'rq-xu'; inp.placeholder = 'https://x.com/you/status/…'; inp.value = req.tweet; inp.autocomplete = 'off'; act.appendChild(inp);
-          btn(req.xBusy ? 'Checking…' : 'Verify', '', verifyX).disabled = req.xBusy;
+          btn(req.xBusy ? 'Checking…' : 'Verify', 'primary', verifyX).disabled = req.xBusy;
           btn('Use another handle', 'ghost', () => { req.xCode = ''; req.xErr = ''; drawAll(); });
         } else {
           hint.textContent = !cfg.sheetEndpoint && dcOn ? 'Type your X handle.' : dcOn ? 'Prove it’s yours: you’ll post a one-time code from it.' : 'Prove it’s yours by posting a one-time code. This is also your login: come back any time to check your spot.';
           const inp = el('input', 'rq-input'); inp.id = 'rq-xh'; inp.placeholder = '@yourhandle'; inp.value = x.handle ? '@' + x.handle : ''; inp.autocomplete = 'off'; act.appendChild(inp);
-          btn(req.xBusy ? 'One sec…' : cfg.sheetEndpoint || !dcOn ? 'Get my code' : 'Save', '', getXCode).disabled = req.xBusy;
+          btn(req.xBusy ? 'One sec…' : cfg.sheetEndpoint || !dcOn ? 'Get my code' : 'Save', 'primary', getXCode).disabled = req.xBusy;
         }
         if (req.xErr) { const e = el('small', 'req-err'); e.textContent = req.xErr; act.appendChild(e); }
       } else if (it.id === 'soon') {
