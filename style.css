@@ -167,3 +167,14 @@ body{overflow-x:clip}
 @media(prefers-reduced-motion:reduce){.mu-btn.on .mu-eq i{animation:none;height:8px}}
 .top .mu-btn{margin-left:auto;color:var(--mu-c,inherit);background:var(--mu-bg,transparent)}
 .top .mu-btn + .dc-top{margin-left:10px}
+/* phones: keep the music button and the "Check my spot" label visible in the top bar */
+@media (max-width:520px){
+  .top{gap:6px;padding-left:14px;padding-right:14px}
+  .top .brand{min-width:0;flex:0 1 auto;overflow:hidden}
+  .top .social:empty{display:none}
+  .top .mu-btn{flex:none;margin-left:auto;padding:7px 9px}
+  .top .mu-btn + .dc-top{margin-left:6px}
+  .dc-top{flex:none}
+  .dc-top span{display:inline;max-width:110px}
+  .dc-top{padding:6px 10px 6px 8px}
+}
