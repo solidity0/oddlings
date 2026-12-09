@@ -255,14 +255,16 @@
     } else {
       input.value = '';
       box.className = 'dc-field';
-      box.innerHTML = '<button type="button" class="dc-btn">' + DC_ICON + 'Connect Discord</button><small>Log back in any time to check if you made the list. Your progress is saved to your Discord.</small>';
+      box.innerHTML = '<button type="button" class="dc-btn">' + DC_ICON + '<span></span></button><small></small>';
+      box.querySelector('.dc-btn span').textContent = document.body.dataset.dcConnect || 'Connect Discord';
+      box.querySelector('small').textContent = document.body.dataset.dcNote || 'Log back in any time to check if you made the list.';
       box.querySelector('.dc-btn').onclick = () => connect('#apply');
     }
     form.querySelector('.err[data-for="discord"]').textContent = '';
   }
   function drawTop() {
     if (!dcOn) return;
-    topBtn.innerHTML = auth ? '<img alt="" src="' + esc(avatar(auth.user)) + '"><span>' + esc(auth.user.name) + '</span>' : DC_ICON + '<span>Log in</span>';
+    topBtn.innerHTML = auth ? '<img alt="" src="' + esc(avatar(auth.user)) + '"><span>' + esc(auth.user.name) + '</span>' : DC_ICON + '<span>' + esc(document.body.dataset.dcLogin || 'Log in') + '</span>';
     topBtn.title = auth ? 'Your spot' : 'Log in with Discord to check your spot';
   }
   function lockForm() {
