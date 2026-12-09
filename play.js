@@ -8,6 +8,7 @@
   const FEEDS = 4, NIGHT = 72000, ALARMS = 3, RECHARGE = 800;
   // how big and where each patient sits at each step toward the camera (0 = back of the room, 3 = at your door)
   const STEP = [{ s: 0.34, y: 34 }, { s: 0.5, y: 42 }, { s: 0.7, y: 52 }, { s: 0.98, y: 60 }];
+  const sfx = (n, o) => { if (window.WLMusic) WLMusic.sfx(n, o); };
   let next = 1 + (rnd() % 5000), feeds = [], t0 = 0, last = 0, playing = false, alarms = 0, charge = 0, nextGlitch = 0;
 
   document.head.appendChild(el('style', null, `
@@ -88,12 +89,13 @@
     if (!playing) return;
     if (charge > 0) { toast('Flash is recharging.'); return; }
     charge = RECHARGE;
+    sfx('flashpop', { vol: 0.2 });
     f.el.classList.remove('flashed'); void f.el.offsetWidth; f.el.classList.add('flashed');
     if (f.step > 0) {
       f.step = 0; f.dx = (Math.random() - 0.5) * 40; place(f);
-      f.el.classList.remove('stamped'); void f.el.offsetWidth; f.el.classList.add('stamped');
+      f.el.classList.remove('stamped'); void f.el.offsetWidth; f.el.classList.add('stamped'); sfx('hiss', { vol: 0.18 });
     } else {
-      alarms++; alarmEl.textContent = alarms;
+      alarms++; alarmEl.textContent = alarms; sfx('buzz', { vol: 0.12 });
       f.el.classList.remove('blip'); void f.el.offsetWidth; f.el.classList.add('blip');
       if (alarms >= ALARMS) return lose('False alarm number ' + ALARMS + '. You woke the whole ward.');
       toast('False alarm. Nobody moved in that room.');
@@ -103,7 +105,7 @@
   // the static hides the move: afterwards you only see that the patient is bigger, closer, somewhere else in the room
   function glitch(f, now, level) {
     const len = 380 + Math.random() * 260;
-    f.el.classList.add('glitch'); f.glitchEnd = now + len;
+    f.el.classList.add('glitch'); f.glitchEnd = now + len; sfx('static', { vol: 0.12 });
     f.pending = Math.random() < (0.5 + 0.35 * level) * (1 + 0.05 * level) ? 1 : 0; // up to 5% likelier near 6 AM
     f.moveAt = now + len / 2;
   }
@@ -144,7 +146,7 @@
   function end(html) { scene.querySelectorAll('.nw-end').forEach((n) => n.remove()); const b = el('div', 'nw-end', html); scene.appendChild(b); return b; }
 
   function lose(why) {
-    playing = false;
+    playing = false; sfx('giggle', { vol: 0.16 }); sfx('powerdown', { vol: 0.16 });
     feeds.forEach((f) => { f.el.classList.remove('glitch'); f.glitchEnd = 0; f.moveAt = 0; });
     const b = end('<p class="big">Shift over</p><p class="muted"></p><button class="btn primary" type="button">Take the next shift</button>');
     b.querySelector('.muted').textContent = why + ' Watch for the patient who got bigger after the static.';
@@ -152,7 +154,7 @@
   }
 
   function win() {
-    playing = false;
+    playing = false; sfx('monitor', { vol: 0.14 }); sfx('charge', { vol: 0.12 });
     const b = end('<p class="big">6:00 AM. You made it.</p><p class="muted">Every patient stayed in the ward. Tap one file to take it home. It opens your whitelist application.</p><div class="nw-files"></div>');
     const wrap = b.querySelector('.nw-files');
     feeds.forEach((f, i) => {
