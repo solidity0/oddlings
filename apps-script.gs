@@ -7,23 +7,24 @@
  *   Progress           one row per Discord account and site (game progress, X tasks, form draft), plus which
  *                      X account each Discord account linked. You don't need to touch this tab.
  *
- * Discord login: the site gets a short-lived Discord token in the browser and sends it here. This script asks
- * Discord who it belongs to and hands back its own signed session (90 days), so the Discord name on an
- * application can't be typed in by someone else. Tokens are only used for the request, never stored.
+ * Logins, both turned into this script's own signed session (90 days), so nobody can apply as someone else:
+ *   Game sites (Oddlings, GRIMKIN): Discord. The site gets a short-lived Discord token in the browser and sends it
+ *     here; this script asks Discord who it belongs to. Tokens are only used for the request, never stored.
+ *   Application sites (Drifters, Glyphs, AfterBots, Ink Pups): X. The applicant posts a one-time code from their
+ *     X account and this script reads the post back through X's public embed (no X API key needed).
  *
- * Requirements (application-only sites) come from each site's own config.js, which this script reads from
- * the live site, so editing config.js is all it takes and nobody can skip a check from their browser:
- *   Discord account age, server membership (rules accepted), roles  -> checked live with Discord
- *   X account                                                     -> a one-time code posted from it,
- *                                                                    checked through X's public embed
- *   follow / like / repost                                        -> X has no free way to check these, so
- *                                                                    the site records that the buttons were used
+ * Requirements (application sites) come from each site's own config.js, which this script reads from the live
+ * site, so editing config.js is all it takes and nobody can skip a check from their browser:
+ *   X account            -> proven by the code post (this is also their login)
+ *   follow / like / repost -> X has no free way to check these, so the site records that the buttons were used
+ * Discord checks (account age, server membership, roles) are built in for later; they only run for Discord logins.
  * Setup steps are in SETUP.md.
  */
-const HEADERS = ['Time', 'Wallet', 'X', 'Discord', 'Answer', 'Piece', 'Piece ID', 'Traits', 'Page', 'Discord ID', 'X verified', 'Tasks', 'Status'];
+const HEADERS = ['Time', 'Wallet', 'X', 'Discord', 'Answer', 'Piece', 'Piece ID', 'Traits', 'Page', 'Account ID', 'X verified', 'Tasks', 'Status'];
 const STATUSES = ['Under review', 'Whitelisted', 'Waitlist', 'Not selected'];
-// true: applications must come from a Discord-connected applicant. Set to false only if you don't set up Discord login.
-const REQUIRE_DISCORD = true;
+// true: applications must come from a logged-in applicant (Discord on the game sites, verified X on the others).
+// Set to false only if you don't set up Discord login for the game sites.
+const REQUIRE_LOGIN = true;
 // where the sites live; each site's settings are read from SITE_BASE + slug + '/config.js'
 const SITE_BASE = 'https://solidity0.github.io/';
 const SESSION_DAYS = 90;
@@ -104,18 +105,20 @@ function login(d) {
     const m = discordGet(token, '/users/@me/guilds/' + d.server + '/member');
     member = m.status === 200 ? true : (m.status === 404 || m.status === 403) ? false : null;
   }
-  const exp = Date.now() + SESSION_DAYS * 86400000;
-  const payload = [user.id, exp, b64(user.username), b64(user.name), user.avatar].join('.');
-  const session = payload + '.' + sign(payload);
-  return Object.assign({ ok: true, session: session, user: user, member: member }, standing(user, slugOf(d)));
+  return Object.assign({ ok: true, session: issue(user), user: user, member: member }, standing(user, slugOf(d)));
+}
+
+function issue(user) {
+  const payload = [user.id, Date.now() + SESSION_DAYS * 86400000, b64(user.username), b64(user.name), user.avatar].join('.');
+  return payload + '.' + sign(payload);
 }
 
 /** Checks the signed session; returns the Discord user it was issued to. */
 function verify(session) {
   const parts = String(session || '').split('.');
-  if (parts.length !== 6) throw fail('Please connect Discord again.', 'discord_reauth');
+  if (parts.length !== 6) throw fail('Please log in again.', 'discord_reauth');
   const sig = parts.pop(), payload = parts.join('.');
-  if (sign(payload) !== sig || Number(parts[1]) < Date.now()) throw fail('Please connect Discord again.', 'discord_reauth');
+  if (sign(payload) !== sig || Number(parts[1]) < Date.now()) throw fail('Please log in again.', 'discord_reauth');
   return { id: parts[0], username: unb64(parts[2]), name: unb64(parts[3]), avatar: parts[4] };
 }
 
@@ -127,6 +130,7 @@ function me(d) {
 /** Live requirement check for the checklist: account age, membership, rules screening, roles. */
 function check(d) {
   const user = verify(d.session), conf = siteConfig(slugOf(d));
+  if (isX(user)) return { ok: true };
   const out = { ok: true, ageDays: Math.floor(ageDays(user.id)) };
   if (conf.discordServerId) {
     if (!validToken(d.token)) throw fail('Reconnect Discord so we can check.', 'discord_reauth');
@@ -145,27 +149,27 @@ function sign(text) { return Utilities.base64EncodeWebSafe(Utilities.computeHmac
 function b64(s) { return Utilities.base64EncodeWebSafe(s, Utilities.Charset.UTF_8).replace(/=+$/, ''); }
 function unb64(s) { return Utilities.newBlob(Utilities.base64DecodeWebSafe(s + '==='.slice((s.length + 3) % 4))).getDataAsString('UTF-8'); }
 
-// ---------- X account link, like Raffix: post a one-time code, we read it back through X's public embed ----------
+// ---------- X login, like Raffix: post a one-time code, we read it back through X's public embed ----------
 const HANDLE_RE = /^[A-Za-z0-9_]{1,15}$/;
 const TWEET_RE = /^https?:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\/([A-Za-z0-9_]{1,15})\/status(?:es)?\/(\d{5,25})(?:[/?#].*)?$/i;
+const isX = (user) => String(user.id).indexOf('x-') === 0;
 
-/** The same Discord account and handle always get the same code, so nothing has to be stored for it. */
-function codeFor(userId, handle) {
-  const raw = Utilities.computeHmacSha256Signature('x:' + userId + ':' + handle.toLowerCase(), secret());
+/** The same handle always gets the same code, so nothing has to be stored. Only its owner can post it. */
+function codeFor(handle) {
+  const raw = Utilities.computeHmacSha256Signature('x:' + handle.toLowerCase(), secret());
   const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   return 'WL-' + raw.slice(0, 6).map((b) => abc[(b + 256) % 32]).join('');
 }
 
 function xcode(d) {
-  const user = verify(d.session), h = String(d.handle || '').replace(/^@/, '');
+  const h = String(d.handle || '').replace(/^@/, '');
   if (!HANDLE_RE.test(h)) throw fail('That X handle looks wrong.');
-  const owner = kvGet('x:' + h.toLowerCase());
-  if (owner && owner.id !== user.id) throw fail('@' + h + ' is already linked to another Discord account.');
-  return { ok: true, code: codeFor(user.id, h) };
+  return { ok: true, code: codeFor(h) };
 }
 
+/** Checks the code post and logs the applicant in as that X account. */
 function xverify(d) {
-  const user = verify(d.session), h = String(d.handle || '').replace(/^@/, '');
+  const h = String(d.handle || '').replace(/^@/, '');
   if (!HANDLE_RE.test(h)) throw fail('That X handle looks wrong.');
   const t = String(d.url || '').trim().match(TWEET_RE);
   if (!t) throw fail('Paste the full link to your post, like https://x.com/you/status/123…');
@@ -176,25 +180,16 @@ function xverify(d) {
   const data = JSON.parse(res.getContentText() || '{}');
   const author = String(data.author_url || '').replace(/\/+$/, '').split('/').pop() || '';
   if (author.toLowerCase() !== h.toLowerCase()) throw fail('That post was made by @' + (author || '?') + ', not @' + h + '.');
-  const code = codeFor(user.id, h);
+  const code = codeFor(author);
   if (String(data.html || '').indexOf(code) < 0) throw fail('The post doesn’t contain your code ' + code + '.');
-  const lock = LockService.getScriptLock(); lock.waitLock(10000);
-  try {
-    const owner = kvGet('x:' + author.toLowerCase());
-    if (owner && owner.id !== user.id) throw fail('@' + author + ' is already linked to another Discord account.');
-    const old = kvGet('xlink:' + user.id);
-    if (old && old.handle && old.handle.toLowerCase() !== author.toLowerCase()) kvPut('x:' + old.handle.toLowerCase(), user.id, '_x', {});
-    kvPut('x:' + author.toLowerCase(), user.id, '_x', { id: user.id });
-    kvPut('xlink:' + user.id, user.id, '_x', { handle: author });
-  } finally { lock.releaseLock(); }
-  return { ok: true, handle: author };
+  const user = { id: 'x-' + author.toLowerCase(), username: author, name: '@' + author, avatar: '' };
+  return Object.assign({ ok: true, handle: author, session: issue(user), user: user }, standing(user, slugOf(d)));
 }
 
 // ---------- where an applicant stands on one site ----------
 function standing(user, slug) {
   if (!slug) return {};
-  const link = kvGet('xlink:' + user.id);
-  return { application: findApplication(user.id, slug), progress: loadProgress(user.id, slug), xLink: link && link.handle || '' };
+  return { application: findApplication(user.id, slug), progress: loadProgress(user.id, slug), xLink: isX(user) ? user.username : '' };
 }
 
 function tabFor(slug) {
@@ -206,7 +201,7 @@ function tabFor(slug) {
 function findApplication(id, slug) {
   const sh = tabFor(slug);
   if (!sh || sh.getLastRow() < 2) return null;
-  const col = HEADERS.indexOf('Discord ID') + 1;
+  const col = HEADERS.indexOf('Account ID') + 1;
   const hit = sh.getRange(2, col, sh.getLastRow() - 1, 1).createTextFinder(id).matchEntireCell(true).findNext();
   if (!hit) return null;
   const row = sh.getRange(hit.getRow(), 1, 1, HEADERS.length).getValues()[0];
@@ -224,7 +219,7 @@ function progressSheet() {
   let sh = ss.getSheetByName(PROGRESS_TAB);
   if (!sh) {
     sh = ss.insertSheet(PROGRESS_TAB);
-    const head = ['Key', 'Discord ID', 'Site', 'Updated'].concat(Array.from({ length: CHUNKS }, (_, i) => 'Data ' + (i + 1)));
+    const head = ['Key', 'Account ID', 'Site', 'Updated'].concat(Array.from({ length: CHUNKS }, (_, i) => 'Data ' + (i + 1)));
     sh.appendRow(head); sh.setFrozenRows(1); sh.getRange(1, 1, 1, head.length).setFontWeight('bold');
   }
   return sh;
@@ -259,46 +254,46 @@ function save(d) {
 // ---------- applications ----------
 function apply(d) {
   const user = d.session ? verify(d.session) : null;
-  if (REQUIRE_DISCORD && !user) throw fail('Connect Discord first.', 'discord_reauth');
+  if (REQUIRE_LOGIN && !user) throw fail('Log in first.', 'discord_reauth');
   const slug = slugOf(d), conf = siteConfig(slug);
   const tabName = clean(d.collection || slug || 'Applications', 60).replace(/[\[\]\*\/\\\?:]/g, '') || 'Applications';
   const wallet = String(d.wallet || '').trim();
   let x = String(d.x || '').trim().replace(/^@/, '');
-  const discord = user ? user.username : String(d.discord || '').trim();
+  const discord = user ? (isX(user) ? '' : user.username) : String(d.discord || '').trim();
   if (!/^[A-Za-z0-9:._-]{20,120}$/.test(wallet)) throw fail('That wallet address looks wrong.');
   if (String(d.answer || '').trim().length < 10) throw fail('Answer is too short.');
 
   // the site's requirements, checked here so they can't be skipped
   let xVerified = '', taskNote = '';
-  if (user) {
+  const isApp = Array.isArray(conf.pinnedPosts); // application sites list their requirements in config.js
+  if (user && isX(user)) { x = user.username; xVerified = 'yes'; }
+  else if (user && isApp) {
+    // Discord requirements, for when a collection has a server (not used yet)
     if (conf.minAccountAgeDays > 0 && ageDays(user.id) < conf.minAccountAgeDays)
       throw fail('Your Discord account must be at least ' + conf.minAccountAgeDays + ' days old to apply.', 'account_too_new');
-    // application-only sites list their requirements in config.js (pinnedPosts marks one); game sites only show the server badge
-    const isApp = Array.isArray(conf.pinnedPosts);
-    if (isApp && conf.discordServerId) {
+    if (conf.discordServerId) {
       if (!validToken(d.token)) throw fail('Reconnect Discord so we can check your server membership.', 'discord_token');
       const m = memberCheck(d.token, conf);
       if (!m.member) throw fail('Join ' + (conf.discordServerName || 'the Discord server') + ' first.', 'not_in_guild');
       if (m.pending) throw fail('Accept the server rules in Discord first.', 'guild_pending');
       if (!m.role) throw fail('You need one of the required Discord roles.', 'missing_role');
     }
-    if (isApp && conf.linkX) {
-      const link = kvGet('xlink:' + user.id);
-      if (!link || !link.handle) throw fail('Link your X account first.', 'x_required');
-      x = link.handle; xVerified = 'yes';
-    }
+  }
+  if (user && isApp) {
+    if (!isX(user)) throw fail('Verify your X account first.', 'x_required');
     const t = d.tasks || {}, notes = [];
     if (conf.xHandle) { if (!t.follow) throw fail('Follow @' + String(conf.xHandle).replace(/^@/, '') + ' on X first.', 'follow_required'); notes.push('follow'); }
     (conf.pinnedPosts || []).forEach((u, i) => {
       const id = (String(u).match(/status(?:es)?\/(\d{5,25})/) || [])[1];
       if (!id) return;
-      if (!(t.like || {})[id] || !(t.repost || {})[id]) throw fail('Like and repost the pinned post' + ((conf.pinnedPosts || []).length > 1 ? 's' : '') + ' first.', 'post_required');
+      if (!(t.like || {})[id] || !(t.repost || {})[id]) throw fail('Like and repost the pinned post' + (conf.pinnedPosts.length > 1 ? 's' : '') + ' first.', 'post_required');
       notes.push('like+repost ' + (i + 1));
     });
     taskNote = notes.join(', ');
   }
   if (!HANDLE_RE.test(x)) throw fail('That X handle looks wrong.');
-  if (!/^[A-Za-z0-9_.]{2,32}(#\d{4})?$/.test(discord)) throw fail('That Discord username looks wrong.');
+  if (discord && !/^[A-Za-z0-9_.]{2,32}(#\d{4})?$/.test(discord)) throw fail('That Discord username looks wrong.');
+  if (!discord && !(user && isX(user))) throw fail('That Discord username looks wrong.');
 
   const lock = LockService.getScriptLock(); lock.waitLock(10000);
   try {
@@ -314,7 +309,7 @@ function apply(d) {
       const rows = sh.getRange(2, 1, last - 1, HEADERS.length).getValues();
       const w = wallet.toLowerCase(), h = x.toLowerCase();
       for (const r of rows) {
-        if (user && plain(r[9]) === user.id) throw fail('This Discord account already applied.', 'already_applied');
+        if (user && plain(r[9]) === user.id) throw fail('This ' + (isX(user) ? 'X' : 'Discord') + ' account already applied.', 'already_applied');
         if (plain(r[1]).toLowerCase() === w) throw fail('This wallet already applied.');
         if (plain(r[2]).toLowerCase() === h) throw fail('This X account already applied.');
       }

@@ -118,10 +118,11 @@
   // Login uses Discord's browser flow (no secret on the page). The Apps Script backend asks Discord who the
   // token belongs to and returns its own signed 90-day session. All six sites share one origin, so one login
   // covers all of them. Progress is kept on this device and, once connected, in the sheet for any device.
-  const dcOn = !!cfg.discordClientId, slug = cfg.slug || 'site';
-  const AUTH = 'wl-discord', PROG = 'wl-progress-' + slug;
+  // Application-only sites have no Discord: applicants log in by proving their X account instead (one login for all four).
+  const dcOn = !!cfg.discordClientId && !APP, slug = cfg.slug || 'site';
+  const AUTH = APP ? 'wl-x' : 'wl-discord', PROG = 'wl-progress-' + slug;
   const readJSON = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
-  let auth = dcOn ? readJSON(AUTH) : null;
+  let auth = dcOn || APP ? readJSON(AUTH) : null;
   if (auth && auth.exp && auth.exp < Date.now()) { auth = null; localStorage.removeItem(AUTH); }
   let progress = readJSON(PROG) || {};
   const standing = { application: null, member: auth ? auth.member : null };
@@ -130,7 +131,10 @@
     return res.json();
   };
   const DC_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.3 4.4A19.6 19.6 0 0 0 15.4 3l-.6 1.3a18 18 0 0 0-5.6 0L8.6 3a19.5 19.5 0 0 0-4.9 1.5C.6 9.1-.3 13.6.1 18.1a19.8 19.8 0 0 0 6 3l1.3-2a12.8 12.8 0 0 1-2-1l.5-.4a14 14 0 0 0 12.2 0l.5.4c-.6.4-1.3.7-2 1l1.3 2a19.7 19.7 0 0 0 6-3c.5-5.2-.8-9.7-3.6-13.7ZM8 15.4c-1.2 0-2.2-1.1-2.2-2.4S6.8 10.6 8 10.6s2.2 1.1 2.2 2.4-1 2.4-2.2 2.4Zm8 0c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4Z"/></svg>';
-  const avatar = (u) => u.avatar ? 'https://cdn.discordapp.com/avatars/' + u.id + '/' + u.avatar + '.png?size=96'
+  const X_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M17.8 3h3.1l-6.8 7.7 8 10.3h-6.3l-4.9-6.4L5.3 21H2.2l7.3-8.3L1.8 3h6.4l4.4 5.9L17.8 3Zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5Z"/></svg>';
+  // X accounts get a lettered badge (no picture is fetched from X)
+  const letterAv = (t) => 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><rect width="96" height="96" fill="' + (cfg.accent || '#888') + '"/><text x="48" y="64" font-family="Arial,sans-serif" font-size="46" font-weight="700" text-anchor="middle" fill="#111">' + esc(t.charAt(0).toUpperCase()) + '</text></svg>');
+  const avatar = (u) => String(u.id).startsWith('x-') ? letterAv(u.username) : u.avatar ? 'https://cdn.discordapp.com/avatars/' + u.id + '/' + u.avatar + '.png?size=96'
     : 'https://cdn.discordapp.com/embed/avatars/' + Number((BigInt(u.id) >> 22n) % 6n) + '.png';
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -182,8 +186,9 @@
   function logout(expired) {
     auth = null; standing.application = null; standing.member = null;
     localStorage.removeItem(AUTH);
+    if (APP) { progress.x = null; req.xCode = ''; }
     drawAll();
-    if (expired) toast('Your Discord login expired. Connect again.');
+    if (expired) toast(APP ? 'Your login expired. Verify your X again.' : 'Your Discord login expired. Connect again.');
   }
 
   // ----- progress: game passed, the chosen piece, and the form draft -----
@@ -213,14 +218,14 @@
 
   // ----- the UI: top bar button, "Your spot" panel, the Discord field in the form -----
   const topBtn = el('button', 'dc-top'); topBtn.type = 'button';
-  if (dcOn) $('.top').appendChild(topBtn);
-  topBtn.addEventListener('click', () => (auth ? $('#me').scrollIntoView({ behavior: 'smooth', block: 'start' }) : connect('#me')));
+  if (dcOn || APP) $('.top').appendChild(topBtn);
+  topBtn.addEventListener('click', () => (auth ? $('#me').scrollIntoView({ behavior: 'smooth', block: 'start' }) : APP ? $('#tasks').scrollIntoView({ behavior: 'smooth', block: 'start' }) : connect('#me')));
   $('#me-out').addEventListener('click', () => { logout(); toast('Logged out'); });
 
   const STATUS = {
     'Whitelisted': ['good', "You're on the list", 'Your wallet is whitelisted. See you at mint.'],
     'Waitlist': ['wait', 'Waitlist', "You're next in line if a spot opens up."],
-    'Not selected': ['bad', 'Not selected this time', 'Thanks for playing. Keep an eye on our Discord for the next round.'],
+    'Not selected': ['bad', 'Not selected this time', (APP ? 'Thanks for applying. Keep an eye on our X for the next round.' : 'Thanks for playing. Keep an eye on our Discord for the next round.')],
     'Under review': ['wait', 'Under review', cfg.resultsDate ? 'Results come out ' + cfg.resultsDate + '. Log in here any time to check.' : 'Log in here any time to check. Your status updates as soon as the list is out.']
   };
   function drawMe() {
@@ -230,7 +235,7 @@
     const u = auth.user, a = standing.application;
     $('#me-av').src = avatar(u);
     $('#me-name').textContent = u.name;
-    $('#me-user').textContent = '@' + u.username;
+    $('#me-user').textContent = String(u.id).startsWith('x-') ? 'Verified on X' : '@' + u.username;
     const sv = $('#me-server');
     sv.hidden = standing.member == null;
     sv.className = 'me-server ' + (standing.member ? 'in' : 'out');
@@ -246,7 +251,7 @@
     const go = $('#me-go');
     if (APP) {
       const c = reqCount();
-      $('#me-steps').innerHTML = step(true, 'Discord connected') + step(c.done === c.all, 'Requirements ' + c.done + '/' + c.all) +
+      $('#me-steps').innerHTML = step(true, 'X account verified') + step(c.done === c.all, 'Requirements ' + c.done + '/' + c.all) +
         step(!!a, a ? 'Applied ' + new Date(a.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : 'Application not sent');
       go.hidden = !!a;
       if (c.done < c.all) { go.textContent = 'Finish the requirements'; go.href = '#tasks'; }
@@ -283,6 +288,11 @@
     form.querySelector('.err[data-for="discord"]').textContent = '';
   }
   function drawTop() {
+    if (APP) {
+      topBtn.innerHTML = X_ICON + '<span>' + esc(auth ? '@' + auth.user.username : 'Check my spot') + '</span>';
+      topBtn.title = auth ? 'Your spot' : 'Verify your X to apply or check your spot';
+      return;
+    }
     if (!dcOn) return;
     topBtn.innerHTML = auth ? '<img alt="" src="' + esc(avatar(auth.user)) + '"><span>' + esc(auth.user.name) + '</span>' : DC_ICON + '<span>' + esc(document.body.dataset.dcLogin || 'Log in') + '</span>';
     topBtn.title = auth ? 'Your spot' : 'Log in with Discord to check your spot';
@@ -292,7 +302,7 @@
     if (!a) return;
     form.querySelectorAll('input,textarea,button').forEach((x) => { x.disabled = true; });
     status.className = 'status';
-    status.textContent = 'You applied with this Discord on ' + new Date(a.at).toLocaleDateString() + '. Your status is at the top of the page.';
+    status.textContent = 'You applied with this ' + (APP ? 'X account' : 'Discord') + ' on ' + new Date(a.at).toLocaleDateString() + '. Your status is at the top of the page.';
     showDone();
   }
   function drawAll() {
@@ -320,14 +330,15 @@
 
   function reqItems() {
     const t = tasks(), items = [];
-    items.push({ id: 'discord', label: 'Connect Discord', ok: !!auth });
-    if (cfg.minAccountAgeDays > 0) items.push({ id: 'age', label: 'Discord account older than ' + fmtAge(cfg.minAccountAgeDays), ok: auth ? ageDays(auth.user.id) >= cfg.minAccountAgeDays : null });
-    if (cfg.discordServerId) {
+    if (!dcOn) items.push({ id: 'x', label: 'Verify your X account', ok: !!auth || (!cfg.sheetEndpoint && !!(progress.x && progress.x.handle)) });
+    else items.push({ id: 'discord', label: 'Connect Discord', ok: !!auth });
+    if (dcOn && cfg.minAccountAgeDays > 0) items.push({ id: 'age', label: 'Discord account older than ' + fmtAge(cfg.minAccountAgeDays), ok: auth ? ageDays(auth.user.id) >= cfg.minAccountAgeDays : null });
+    if (dcOn && cfg.discordServerId) {
       const c = req.check;
       items.push({ id: 'member', label: 'Member of ' + serverName(), ok: auth && c && c.member != null ? c.member && !c.pending : null });
       if ((cfg.discordRoles || []).length) items.push({ id: 'role', label: 'Discord role: ' + roleNames().join(' or '), ok: auth && c && c.role != null ? c.role : null });
     }
-    if (linkX) items.push({ id: 'x', label: 'Link your X account', ok: !!(progress.x && (progress.x.verified || !cfg.sheetEndpoint) && progress.x.handle) });
+    if (dcOn && linkX) items.push({ id: 'x', label: 'Link your X account', ok: !!(progress.x && (progress.x.verified || !cfg.sheetEndpoint) && progress.x.handle) });
     if (cfg.xHandle) items.push({ id: 'follow', label: 'Follow @' + String(cfg.xHandle).replace(/^@/, '') + ' on X', ok: !!t.follow });
     posts.forEach((p, i) => items.push({ id: 'post', post: p, n: i, label: (posts.length > 1 ? 'Like and repost post ' + (i + 1) : 'Like and repost the pinned post'), ok: !!((t.like || {})[p.id] && (t.repost || {})[p.id]) }));
     return items;
@@ -345,7 +356,7 @@
 
   // live Discord check: membership, rules screening and roles (the backend asks Discord; without one, the browser does)
   async function runCheck(force) {
-    if (!APP || !auth || !cfg.discordServerId || req.checking) return;
+    if (!APP || !dcOn || !auth || !cfg.discordServerId || req.checking) return;
     if (req.check && !force) return;
     const token = dcToken();
     if (!token) { req.check = { needToken: true }; drawAll(); return; }
@@ -377,7 +388,7 @@
     if (!cfg.sheetEndpoint) { saveProgress({ x: { handle: h, verified: false } }); return drawAll(); }
     req.xBusy = true; drawAll();
     try {
-      const out = await call({ action: 'xcode', session: auth.session, handle: h });
+      const out = await call({ action: 'xcode', session: auth ? auth.session : '', handle: h });
       if (!out.ok) throw new Error(out.error);
       req.xCode = out.code; saveProgress({ x: { handle: h, verified: false } });
     } catch (e) { req.xErr = e.message || 'Try again.'; }
@@ -389,9 +400,17 @@
     if (!tweetId(url)) { req.xErr = 'Paste the full link to your post, like https://x.com/you/status/123…'; return drawAll(); }
     req.xBusy = true; req.xErr = ''; drawAll();
     try {
-      const out = await call({ action: 'xverify', session: auth.session, handle: progress.x.handle, url });
+      const out = await call({ action: 'xverify', session: auth ? auth.session : '', handle: progress.x.handle, url });
       if (!out.ok) throw new Error(out.error);
-      saveProgress({ x: { handle: out.handle, verified: true } }); req.xCode = ''; toast('X account linked: @' + out.handle);
+      if (out.session) {
+        // the verified X account is the login on these sites: keep it like a Discord login
+        auth = { session: out.session, user: out.user, exp: Date.now() + 89 * 864e5 };
+        localStorage.setItem(AUTH, JSON.stringify(auth));
+        standing.application = out.application || null;
+        mergeProgress(out.progress);
+      }
+      saveProgress({ x: { handle: out.handle, verified: true } }); req.xCode = ''; req.tweet = ''; toast('X account verified: @' + out.handle);
+      pushProgress();
     } catch (e) { req.xErr = e.message || 'Could not check the post, try again.'; }
     req.xBusy = false; drawAll();
   }
@@ -439,8 +458,12 @@
         } else hint.textContent = it.ok ? 'You have it.' : c.member ? 'You don’t have this role yet.' : 'Join the server first.';
       } else if (it.id === 'x') {
         const x = progress.x || {};
-        if (it.ok) { hint.textContent = '@' + x.handle + (x.verified ? ' · verified' : ''); btn('Change', 'ghost', () => { progress.x = null; req.xCode = ''; saveProgress({ x: null }); drawAll(); }); }
-        else if (!auth) hint.textContent = 'Connect Discord first. Your X account gets linked to it.';
+        if (it.ok) {
+          const h = auth && !dcOn ? auth.user.username : x.handle;
+          hint.textContent = '@' + h + (auth || x.verified ? ' · verified. Come back any time to check your spot.' : '');
+          btn(dcOn ? 'Change' : 'Not you? Log out', 'ghost', () => { if (!dcOn) { logout(); toast('Logged out'); return; } progress.x = null; req.xCode = ''; saveProgress({ x: null }); drawAll(); });
+        }
+        else if (dcOn && !auth) hint.textContent = 'Connect Discord first. Your X account gets linked to it.';
         else if (req.xCode && x.handle) {
           hint.innerHTML = 'Post this code from <b></b>, then paste the link to your post.';
           hint.querySelector('b').textContent = '@' + x.handle;
@@ -449,8 +472,9 @@
           link('Post it on X', 'https://x.com/intent/post?text=' + encodeURIComponent(text), 'primary');
           const inp = el('input', 'rq-input'); inp.id = 'rq-xu'; inp.placeholder = 'https://x.com/you/status/…'; inp.value = req.tweet; inp.autocomplete = 'off'; act.appendChild(inp);
           btn(req.xBusy ? 'Checking…' : 'Verify', '', verifyX).disabled = req.xBusy;
+          btn('Use another handle', 'ghost', () => { req.xCode = ''; req.xErr = ''; drawAll(); });
         } else {
-          hint.textContent = linkX && cfg.sheetEndpoint ? 'Prove it’s yours: you’ll post a one-time code from it.' : 'Type your X handle.';
+          hint.textContent = !cfg.sheetEndpoint ? 'Type your X handle.' : dcOn ? 'Prove it’s yours: you’ll post a one-time code from it.' : 'Prove it’s yours by posting a one-time code. This is also your login: come back any time to check your spot.';
           const inp = el('input', 'rq-input'); inp.id = 'rq-xh'; inp.placeholder = '@yourhandle'; inp.value = x.handle ? '@' + x.handle : ''; inp.autocomplete = 'off'; act.appendChild(inp);
           btn(req.xBusy ? 'One sec…' : cfg.sheetEndpoint ? 'Get my code' : 'Save', '', getXCode).disabled = req.xBusy;
         }
@@ -481,7 +505,8 @@
     apply.classList.toggle('locked', !open);
     $('#apply-lock').hidden = open;
     if (!standing.application) form.querySelectorAll('input,textarea,button').forEach((x) => { x.disabled = !open; });
-    if (linkX && progress.x && progress.x.handle) { form.elements.x.value = '@' + progress.x.handle; form.elements.x.readOnly = true; }
+    if (!dcOn && auth) { form.elements.x.value = '@' + auth.user.username; form.elements.x.readOnly = true; }
+    else if (linkX && progress.x && progress.x.handle) { form.elements.x.value = '@' + progress.x.handle; form.elements.x.readOnly = true; }
     else form.elements.x.readOnly = false;
   }
 
@@ -518,7 +543,7 @@
   const rules = {
     wallet: (v) => (/^[A-Za-z0-9:._-]{20,120}$/.test(v) ? '' : 'Paste a full wallet address (no spaces).'),
     x: (v) => (/^@?[A-Za-z0-9_]{1,15}$/.test(v) ? '' : 'Use your X handle, like @name (letters, numbers, _).'),
-    discord: (v) => (dcOn ? (auth ? '' : 'Connect your Discord.') : /^[A-Za-z0-9_.]{2,32}(#\d{4})?$/.test(v) ? '' : 'Use your Discord username (2–32 letters, numbers, _ or .).'),
+    discord: (v) => (APP ? '' : dcOn ? (auth ? '' : 'Connect your Discord.') : /^[A-Za-z0-9_.]{2,32}(#\d{4})?$/.test(v) ? '' : 'Use your Discord username (2–32 letters, numbers, _ or .).'),
     answer: (v) => (v.length >= 10 ? '' : 'Tell us a little more (at least 10 characters).')
   };
   function check(name) {
@@ -527,6 +552,7 @@
     form.querySelector('.err[data-for="' + name + '"]').textContent = msg;
     return !msg;
   }
+  if (APP) delete rules.discord;
   Object.keys(rules).forEach((n) => form.elements[n].addEventListener('blur', () => { if (form.elements[n].value) check(n); }));
 
   function showDone() {
@@ -534,7 +560,7 @@
     const text = 'I just applied for the ' + (cfg.name || '') + ' whitelist. ' + location.href.split('#')[0];
     $('#share-x').href = 'https://x.com/intent/post?text=' + encodeURIComponent(text);
   }
-  if (localStorage.getItem(applied) && !dcOn) {
+  if (localStorage.getItem(applied) && !dcOn && !APP) {
     showDone();
     status.textContent = 'You already applied from this device.';
   }
@@ -553,7 +579,7 @@
       collection: cfg.name, slug: cfg.slug,
       wallet: form.elements.wallet.value.trim(),
       x: form.elements.x.value.trim().replace(/^@/, ''),
-      discord: auth ? auth.user.username : form.elements.discord.value.trim(),
+      discord: APP ? '' : auth ? auth.user.username : form.elements.discord.value.trim(),
       session: auth && auth.session || '',
       answer: form.elements.answer.value.trim(),
       piece: piece ? piece.name : '', pieceId: piece ? piece.id || '' : '', traits: piece ? JSON.stringify(piece.traits || {}) : '',
