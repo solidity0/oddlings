@@ -286,6 +286,7 @@
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(p.vol * v, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
       o.connect(g); out(p, g); o.start(t); o.stop(t + 0.18); },
     // ---- game moments
+    flap: (p, t, v) => { for (let i = 0; i < 6; i++) noise(p, t + i * 0.07, 0.05, 'lowpass', 900 + Math.random() * 300, 0.8, p.vol * v * (1 - i * 0.12)); },
     pop: (p, t, v) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(520, t); o.frequency.exponentialRampToValueAtTime(1500, t + 0.1);
       g.gain.setValueAtTime(p.vol * v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18); o.connect(g); out(p, g); o.start(t); o.stop(t + 0.2); },
     charge: (p, t, v) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(300, t); o.frequency.exponentialRampToValueAtTime(1600, t + 0.4);
