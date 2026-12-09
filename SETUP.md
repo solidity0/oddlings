@@ -71,6 +71,8 @@ Once a collection has a Discord server, Discord requirements (server member, rol
 | `discordClientId` | Game sites: Discord app Client ID (step 2). Empty keeps a plain username box |
 | `discordServerId` | Game sites, optional: your Discord server ID, to show players whether they've joined |
 | `resultsDate` | Optional: when the list comes out, shown in **Your spot** |
+| `musicUrl` | Optional: a link to your own MP3 to play as the site's music instead of its built-in track |
+| `music` | `false` turns the music and its button off |
 
 ## 5. Renaming the collection or adding a domain
 

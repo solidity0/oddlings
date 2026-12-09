@@ -155,3 +155,15 @@ body{overflow-x:clip}
 .req.doing .req-n{opacity:1;border-color:#f0b232;color:#f0b232}
 @keyframes rq-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.req.doing .req-mark{animation:none}}
+/* ---------- music button (top bar) ---------- */
+.mu-btn{display:inline-flex;align-items:center;gap:7px;margin-left:10px;padding:6px 11px;border:1px solid currentColor;border-radius:999px;background:transparent;color:inherit;font:inherit;font-size:13px;cursor:pointer;opacity:.75;transition:opacity .15s}
+.mu-btn:hover,.mu-btn.on{opacity:1}
+.mu-eq{display:inline-flex;align-items:flex-end;gap:2px;height:12px}
+.mu-eq i{display:block;width:3px;height:3px;background:currentColor;border-radius:1px}
+.mu-btn.on .mu-eq i{animation:mu-eq 1s ease-in-out infinite}
+.mu-btn.on .mu-eq i:nth-child(2){animation-delay:-.4s}.mu-btn.on .mu-eq i:nth-child(3){animation-delay:-.7s}.mu-btn.on .mu-eq i:nth-child(4){animation-delay:-.2s}
+@keyframes mu-eq{0%,100%{height:3px}50%{height:12px}}
+@media(max-width:600px){.mu-btn .mu-t{display:none}.mu-btn{padding:7px 9px;margin-left:6px}}
+@media(prefers-reduced-motion:reduce){.mu-btn.on .mu-eq i{animation:none;height:8px}}
+.top .mu-btn{margin-left:auto;color:var(--mu-c,inherit);background:var(--mu-bg,transparent)}
+.top .mu-btn + .dc-top{margin-left:10px}
