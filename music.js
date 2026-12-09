@@ -312,8 +312,11 @@
     else { start(); localStorage.setItem(KEY, 'on'); off(); }
     if (playing && ac && ac.state !== 'running') ac.resume();
   });
+  // where the button lives differs per site: in the top bar, or floating in a corner of the screen
+  const FLOAT = { oddlings: 'l', afterbots: 'r' }[slug];
   const top = document.querySelector('.top');
-  if (top) top.insertBefore(btn, top.querySelector('.dc-top'));
+  if (FLOAT) { btn.classList.add('mu-float', 'mu-float-' + FLOAT); document.body.appendChild(btn); }
+  else if (top) top.insertBefore(btn, top.querySelector('.dc-top'));
   draw();
 
   // start on the first tap or key press (browsers block sound before that), unless they turned it off

@@ -102,3 +102,16 @@ input:focus,textarea:focus{border-color:var(--accent);box-shadow:none;outline:no
 .top .mu-btn{border:1px dashed #e9e4d866;border-radius:0;font:400 15px/1 'Special Elite',monospace;letter-spacing:.1em;text-transform:uppercase;padding:7px 11px;color:var(--bone);opacity:1}
 .top .mu-btn.on{border-style:solid;border-color:var(--accent);color:#fff;box-shadow:inset 0 0 0 1px #c1121f55}
 .top .mu-btn{--mu-slash-bg:#0b0b0a}
+/* ===== layout v2: the case notes on the left, the camera wall on the right; the ward radio floats bottom left ===== */
+@media(min-width:900px){
+  .hero{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr)!important;text-align:left!important;justify-items:stretch!important;align-items:center}
+  .hero .tagline{margin-left:0!important}
+  .hero .steps{grid-template-columns:1fr!important;justify-content:start;margin-left:0!important}
+  .hero .steps li{white-space:normal}
+  .hero-art{margin-top:0}
+}
+.mu-btn.mu-float{height:44px;padding:0 14px;background:#0b0b0a;color:var(--bone);border:1px dashed #e9e4d888;border-radius:0;font:400 15px/1 'Special Elite',monospace;letter-spacing:.1em;text-transform:uppercase;box-shadow:0 10px 30px #000c;opacity:1;--mu-slash-bg:#0b0b0a}
+.mu-btn.mu-float .mu-t{display:inline!important}
+.mu-btn.mu-float.on{border:1px solid var(--accent);color:#fff}
+@media(max-width:600px){.mu-btn.mu-float{width:44px;padding:0;justify-content:center}.mu-btn.mu-float .mu-t{display:none!important}}
+@media(min-width:900px){.hero h1{font-size:clamp(48px,6.4vw,86px)}}
