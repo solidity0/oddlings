@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   const cfg = window.SITE || {}, slug = cfg.slug || 'site', KEY = 'wl-music';
-  if (cfg.music === false) return;
+  if (cfg.music === false || slug === 'ink-pups') return; // Ink Pups is silent
 
   // ---------------------------------------------------------------- tracks
   // pat strings: one char per 16th note. '.' rest, digits = scale steps above the bar's chord root
