@@ -46,11 +46,29 @@
       list.appendChild(li);
     });
     $('#pass').hidden = false;
+    fitArt();
     $('#apply').hidden = false; // the form only appears once the game is passed
     $('#apply').classList.remove('locked');
     $('.pass-art').classList.remove('pop'); void $('.pass-art').offsetWidth; $('.pass-art').classList.add('pop');
     setTimeout(() => $('#pass').scrollIntoView({ behavior: 'smooth', block: 'start' }), 350);
   }
+
+  // side by side, the picture is never taller than the details next to it (and never wider than half the card)
+  function fitArt() {
+    const pass = $('#pass .pass'), art = $('.pass-art'), info = $('.pass-info');
+    if (!pass || $('#pass').hidden) return;
+    art.style.width = art.style.height = '';
+    if (getComputedStyle(pass).gridTemplateColumns.split(' ').length < 2) return; // stacked on phones: full width
+    const gap = parseFloat(getComputedStyle(pass).columnGap) || 0, half = (pass.clientWidth - gap) / 2;
+    // the details reflow as the picture column changes width, so settle it in a few passes
+    for (let i = 0; i < 4; i++) {
+      const size = Math.round(Math.min(half, info.offsetHeight));
+      if (art.offsetHeight === size) break;
+      art.style.width = art.style.height = size + 'px';
+    }
+  }
+  addEventListener('resize', fitArt);
+  if (document.fonts) document.fonts.ready.then(fitArt);
 
   $('#replay').addEventListener('click', () => {
     if (typeof WL.onReplay === 'function') WL.onReplay();

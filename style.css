@@ -89,3 +89,5 @@ body{overflow-x:clip}
 #pass h2::after{margin-left:auto!important;margin-right:auto!important}
 #pass .pass{max-width:860px;margin-left:auto;margin-right:auto;align-items:center}
 @media (max-width:720px){#pass .pass-art{width:100%;max-width:360px;justify-self:center}#pass .pass-info{text-align:center}#pass .pass-info .row{justify-content:center}#pass .traits{text-align:left}}
+/* the picture column shrinks to the picture, which app.js sizes to the height of the details */
+@media (min-width:721px){#pass .pass{grid-template-columns:auto minmax(0,1fr);align-items:start}#pass .pass-art{aspect-ratio:auto;box-sizing:border-box;justify-self:end}}
