@@ -187,3 +187,14 @@ body{overflow-x:clip}
 .mu-btn:not(.on) .mu-eq{display:none}
 @media(max-width:600px){.mu-btn{width:38px;height:38px;padding:0;justify-content:center}}
 @media(max-width:600px){body .top .mu-btn{width:38px;height:38px;padding:0;justify-content:center}body .top .mu-btn .mu-t{display:none}}
+/* bell icon: 🔔 ringing when on, 🔕 crossed out when off */
+.mu-btn .mu-eq{display:none!important}
+.mu-btn .mu-ic{display:inline-flex!important;width:20px;height:20px;flex:none}
+.mu-btn .mu-ic svg{width:100%;height:100%;overflow:visible}
+.mu-btn .mu-on{display:none}.mu-btn.on .mu-on{display:block}.mu-btn.on .mu-off{display:none}
+.mu-btn .mu-swing{transform-origin:12px 3px;transform-box:view-box}
+.mu-btn.on .mu-swing{animation:mu-ring 1.6s ease-in-out infinite}
+@keyframes mu-ring{0%,60%,100%{transform:rotate(0)}10%{transform:rotate(14deg)}20%{transform:rotate(-12deg)}30%{transform:rotate(8deg)}40%{transform:rotate(-5deg)}}
+@media(prefers-reduced-motion:reduce){.mu-btn.on .mu-swing{animation:none}}
+@media(max-width:600px){body .top .mu-btn .mu-ic{width:22px;height:22px}}
+.top .brand{white-space:nowrap}

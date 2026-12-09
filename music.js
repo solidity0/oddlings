@@ -275,8 +275,12 @@
   btn.type = 'button'; btn.className = 'mu-btn';
   // each site names its music its own way; the icon shows on/off (a crossed-out speaker when off, moving bars when on)
   const NAME = { drifters: 'Jukebox', glyphs: 'audio.sys', oddlings: 'Ward radio', afterbots: 'Factory radio', 'ink-pups': 'Howls', grimkin: 'Crypt organ' }[slug] || 'Music';
-  btn.innerHTML = '<svg class="mu-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="mu-x" d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>'
-    + '<span class="mu-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="mu-t"></span>';
+  // a bell everyone recognises: ringing when the music is on, crossed out (like 🔕) when it's off
+  const BELL = '<path d="M12 3a6 6 0 0 0-6 6v4.2L4.3 16.6A1 1 0 0 0 5.2 18h13.6a1 1 0 0 0 .9-1.4L18 13.2V9a6 6 0 0 0-6-6z" fill="currentColor"/><path d="M9.5 19.5a2.6 2.6 0 0 0 5 0z" fill="currentColor"/>';
+  btn.innerHTML = '<span class="mu-ic" aria-hidden="true">'
+    + '<svg class="mu-off" viewBox="0 0 24 24">' + BELL + '<path d="M3.5 3.5l17 17" stroke="var(--mu-slash-bg,#000)" stroke-width="4.2" stroke-linecap="round"/><path d="M3.5 3.5l17 17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
+    + '<svg class="mu-on" viewBox="0 0 24 24"><g class="mu-swing">' + BELL + '</g><path d="M2.6 8.2a8 8 0 0 1 2.3-4.4M21.4 8.2a8 8 0 0 0-2.3-4.4" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>'
+    + '</span><span class="mu-t"></span>';
   btn.classList.add('mu-' + slug);
   function draw() {
     btn.classList.toggle('on', playing);
