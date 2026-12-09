@@ -240,6 +240,9 @@
     const rt = remote.tasks || {}, lt = local.tasks || {};
     progress.tasks = { follow: lt.follow || rt.follow, like: Object.assign({}, rt.like, lt.like), repost: Object.assign({}, rt.repost, lt.repost) };
     progress.x = local.x && local.x.verified ? local.x : remote.x || local.x;
+    // a saved game run: the newer one wins
+    const lg = local.game, rg = remote.game;
+    progress.game = lg && rg ? ((rg.at || 0) > (lg.at || 0) ? rg : lg) : lg || rg || null;
     localStorage.setItem(PROG, JSON.stringify(progress));
   }
   let pushT = 0;
@@ -689,5 +692,6 @@
   }
   function reportProgress(text) { gameProgress = String(text || ''); showProgress(); saveProgress({ hunt: gameProgress }); }
   showProgress();
-  window.WL = { cfg, done, progress: reportProgress, addReplay, toast, svgUrl, pretty, rnd, el, stage: $('#stage'), hint: $('#play-hint'), onReplay: null };
+  window.WL = { cfg, done, progress: reportProgress, addReplay,
+    saveGame: (g) => saveProgress({ game: g ? Object.assign({}, g, { at: Date.now() }) : null }), savedGame: () => progress.game || null, toast, svgUrl, pretty, rnd, el, stage: $('#stage'), hint: $('#play-hint'), onReplay: null };
 })();
