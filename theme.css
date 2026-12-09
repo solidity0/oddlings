@@ -70,3 +70,4 @@ input:focus,textarea:focus{border-color:var(--accent);box-shadow:none;outline:no
 .hero-art{margin-top:10px}
 .steps li{white-space:nowrap}
 @media(max-width:940px){.steps{grid-template-columns:minmax(0,300px)}}
+:root{--tag-ink:#fff}
