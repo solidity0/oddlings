@@ -36,6 +36,8 @@
   function done(p, opts) {
     opts = opts || {};
     piece = p;
+    // never leave the page scroll-locked by a game's full-screen mode once the piece is picked
+    document.documentElement.classList.remove('gk-full'); document.body.style.overflow = '';
     freeUrls();
     $('#pass-img').src = svgUrl(p.svg);
     $('#pass-name').textContent = p.name;
