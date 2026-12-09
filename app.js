@@ -49,11 +49,11 @@
     $('#pass').hidden = false;
     fitArt();
     $('#apply').hidden = false; // the form only appears once the game is passed
-    lockGame();
+    if (!opts.keepPlaying) lockGame();
     $('#apply').classList.remove('locked');
     $('.pass-art').classList.remove('pop'); void $('.pass-art').offsetWidth; $('.pass-art').classList.add('pop');
     if (!opts.restored) {
-      setTimeout(() => $('#pass').scrollIntoView({ behavior: 'smooth', block: 'start' }), 350);
+      if (!opts.keepPlaying) setTimeout(() => $('#pass').scrollIntoView({ behavior: 'smooth', block: 'start' }), 350);
       saveProgress({ passed: true, piece: { name: p.name, id: p.id || '', svg: p.svg, svgStatic: p.svgStatic && p.svgStatic !== p.svg ? p.svgStatic : '', traits: p.traits || {} } });
     }
   }
@@ -638,7 +638,7 @@
       session: auth && auth.session || '',
       answer: form.elements.answer.value.trim(),
       piece: piece ? piece.name : '', pieceId: piece ? piece.id || '' : '', traits: piece ? JSON.stringify(piece.traits || {}) : '',
-      token: dcToken(), tasks: progress.tasks || {},
+      token: dcToken(), tasks: progress.tasks || {}, progress: gameProgress,
       page: location.href.split('#')[0]
     };
     const btn = $('#submit'); btn.dataset.label = btn.dataset.label || btn.textContent; btn.disabled = true; btn.textContent = 'Sending…';
@@ -664,5 +664,15 @@
 
   startAccount();
 
-  window.WL = { cfg, done, toast, svgUrl, pretty, rnd, el, stage: $('#stage'), hint: $('#play-hint'), onReplay: null };
+  // games can report how far the player got (e.g. "Tier 2 · Hard · 7 of 8 caught"); it shows on the form and goes with it
+  let gameProgress = progress.hunt || '';
+  function showProgress() {
+    if (!gameProgress) return;
+    let n = $('#game-progress');
+    if (!n) { n = el('p', 'hint game-progress'); n.id = 'game-progress'; form.insertBefore(n, form.firstChild); }
+    n.innerHTML = '<b>Your hunt:</b> <span></span>'; n.lastChild.textContent = gameProgress;
+  }
+  function reportProgress(text) { gameProgress = String(text || ''); showProgress(); saveProgress({ hunt: gameProgress }); }
+  showProgress();
+  window.WL = { cfg, done, progress: reportProgress, toast, svgUrl, pretty, rnd, el, stage: $('#stage'), hint: $('#play-hint'), onReplay: null };
 })();

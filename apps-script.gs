@@ -20,7 +20,7 @@
  * Discord checks (account age, server membership, roles) are built in for later; they only run for Discord logins.
  * Setup steps are in SETUP.md.
  */
-const HEADERS = ['Time', 'Wallet', 'X', 'Discord', 'Answer', 'Piece', 'Piece ID', 'Traits', 'Page', 'Account ID', 'X verified', 'Tasks', 'Status'];
+const HEADERS = ['Time', 'Wallet', 'X', 'Discord', 'Answer', 'Piece', 'Piece ID', 'Traits', 'Page', 'Account ID', 'X verified', 'Tasks', 'Status', 'Game progress'];
 const STATUSES = ['Under review', 'Whitelisted', 'Waitlist', 'Not selected'];
 // true: applications must come from a logged-in applicant (Discord on the game sites, verified X on the others).
 // Set to false only if you don't set up Discord login for the game sites.
@@ -316,7 +316,7 @@ function apply(d) {
     }
     sh.appendRow([new Date(), clean(wallet, 120), clean(x, 20), clean(discord, 40), clean(d.answer, 500),
       clean(d.piece, 80), clean(d.pieceId, 80), clean(d.traits, 2000), clean(d.page, 200), user ? "'" + user.id : '',
-      xVerified, clean(taskNote, 200), 'Under review']);
+      xVerified, clean(taskNote, 200), 'Under review', clean(d.progress, 120)]);
   } finally { lock.releaseLock(); }
   return { ok: true, application: user ? findApplication(user.id, slug) : null };
 }
