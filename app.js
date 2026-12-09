@@ -330,7 +330,7 @@
 
   function reqItems() {
     const t = tasks(), items = [];
-    if (!dcOn) items.push({ id: 'x', label: 'Verify your X account', ok: !!auth || (!cfg.sheetEndpoint && !!(progress.x && progress.x.handle)) });
+    if (!dcOn) items.push({ id: 'x', label: 'Verify your X account', ok: !!auth });
     else items.push({ id: 'discord', label: 'Connect Discord', ok: !!auth });
     if (dcOn && cfg.minAccountAgeDays > 0) items.push({ id: 'age', label: 'Discord account older than ' + fmtAge(cfg.minAccountAgeDays), ok: auth ? ageDays(auth.user.id) >= cfg.minAccountAgeDays : null });
     if (dcOn && cfg.discordServerId) {
@@ -339,6 +339,9 @@
       if ((cfg.discordRoles || []).length) items.push({ id: 'role', label: 'Discord role: ' + roleNames().join(' or '), ok: auth && c && c.role != null ? c.role : null });
     }
     if (dcOn && linkX) items.push({ id: 'x', label: 'Link your X account', ok: !!(progress.x && (progress.x.verified || !cfg.sheetEndpoint) && progress.x.handle) });
+    // until the collection's X account is up, its steps show as coming soon
+    if (!dcOn && !cfg.xHandle) items.push({ id: 'soon', label: 'Follow ' + (cfg.name || 'us') + ' on X', hint: 'The account goes up soon.', ok: null });
+    if (!dcOn && !posts.length) items.push({ id: 'soon', label: 'Like and repost the pinned post', hint: 'Coming with the account.', ok: null });
     if (cfg.xHandle) items.push({ id: 'follow', label: 'Follow @' + String(cfg.xHandle).replace(/^@/, '') + ' on X', ok: !!t.follow });
     posts.forEach((p, i) => items.push({ id: 'post', post: p, n: i, label: (posts.length > 1 ? 'Like and repost post ' + (i + 1) : 'Like and repost the pinned post'), ok: !!((t.like || {})[p.id] && (t.repost || {})[p.id]) }));
     return items;
@@ -385,7 +388,10 @@
     const input = $('#rq-xh'), h = String(input ? input.value : '').trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?(x|twitter)\.com\//i, '').split(/[/?#]/)[0];
     if (!/^[A-Za-z0-9_]{1,15}$/.test(h)) { req.xErr = 'Type your X handle, like @name.'; return drawAll(); }
     req.xErr = '';
-    if (!cfg.sheetEndpoint) { saveProgress({ x: { handle: h, verified: false } }); return drawAll(); }
+    if (!cfg.sheetEndpoint) {
+      if (dcOn) { saveProgress({ x: { handle: h, verified: false } }); return drawAll(); }
+      req.xCode = localCode(h); saveProgress({ x: { handle: h, verified: false } }); return drawAll();
+    }
     req.xBusy = true; drawAll();
     try {
       const out = await call({ action: 'xcode', session: auth ? auth.session : '', handle: h });
@@ -394,15 +400,36 @@
     } catch (e) { req.xErr = e.message || 'Try again.'; }
     req.xBusy = false; drawAll();
   }
+  // Before the sheet is connected the page checks the post itself. Once it is, the Apps Script checks it
+  // (and asks everyone to verify once more, so every login it sees was checked by it).
+  function localCode(h) {
+    let a = 2166136261; const t = 'wl-x:' + h.toLowerCase();
+    for (let i = 0; i < t.length; i++) { a ^= t.charCodeAt(i); a = Math.imul(a, 16777619) >>> 0; }
+    const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let c = '';
+    for (let i = 0; i < 6; i++) { c += abc[a % 32]; a = Math.imul(a ^ (a >>> 13), 2654435761) >>> 0; }
+    return 'WL-' + c;
+  }
+  async function verifyLocal(handle, url) {
+    const id = tweetId(url), who = (String(url).match(/(?:x|twitter)\.com\/([A-Za-z0-9_]{1,15})\//i) || [])[1] || handle;
+    const res = await fetch('https://publish.twitter.com/oembed?omit_script=true&dnt=true&url=' + encodeURIComponent('https://twitter.com/' + who + '/status/' + id)).catch(() => null);
+    if (!res) throw new Error('Could not reach X to check the post. Try again in a minute.');
+    if (res.status === 404) throw new Error('Post not found. Make sure it’s public and not deleted.');
+    if (!res.ok) throw new Error('Could not reach X to check the post. Try again in a minute.');
+    const data = await res.json(), author = String(data.author_url || '').replace(/\/+$/, '').split('/').pop() || '';
+    if (author.toLowerCase() !== handle.toLowerCase()) throw new Error('That post was made by @' + (author || '?') + ', not @' + handle + '.');
+    const code = localCode(author);
+    if (String(data.html || '').indexOf(code) < 0) throw new Error('The post doesn’t contain your code ' + code + '.');
+    return { ok: true, handle: author, session: '', user: { id: 'x-' + author.toLowerCase(), username: author, name: '@' + author, avatar: '' } };
+  }
   async function verifyX() {
     const url = String(($('#rq-xu') || {}).value || '').trim();
     req.tweet = url;
     if (!tweetId(url)) { req.xErr = 'Paste the full link to your post, like https://x.com/you/status/123…'; return drawAll(); }
     req.xBusy = true; req.xErr = ''; drawAll();
     try {
-      const out = await call({ action: 'xverify', session: auth ? auth.session : '', handle: progress.x.handle, url });
+      const out = cfg.sheetEndpoint ? await call({ action: 'xverify', session: auth ? auth.session : '', handle: progress.x.handle, url }) : await verifyLocal(progress.x.handle, url);
       if (!out.ok) throw new Error(out.error);
-      if (out.session) {
+      if (out.user) {
         // the verified X account is the login on these sites: keep it like a Discord login
         auth = { session: out.session, user: out.user, exp: Date.now() + 89 * 864e5 };
         localStorage.setItem(AUTH, JSON.stringify(auth));
@@ -429,22 +456,6 @@
 
   function drawReqs() {
     const list = $('#reqs'); if (!list) return;
-    // not set up yet (no sheet): show what's coming, nothing to do
-    if (!cfg.sheetEndpoint && !dcOn) {
-      const xh0 = String(cfg.xHandle || '').replace(/^@/, '');
-      const soon = [['Verify your X account', 'You’ll post a one-time code from your X account. It’s also how you log back in to check your spot.'],
-        [xh0 ? 'Follow @' + xh0 + ' on X' : 'Follow ' + (cfg.name || 'us') + ' on X', 'The account goes up soon.'],
-        ['Like and repost the pinned post', 'Coming with the account.']];
-      list.innerHTML = '';
-      soon.forEach(([label, hint], i) => {
-        const li = el('li', 'req wait');
-        li.innerHTML = '<span class="req-n">' + (i + 1) + '</span><div class="req-body"><b class="req-label"></b><small class="req-hint"></small></div><span class="req-mark" aria-hidden="true"></span>';
-        li.querySelector('.req-label').textContent = label; li.querySelector('.req-hint').textContent = hint;
-        list.appendChild(li);
-      });
-      const n = $('#reqs-note'); if (n) n.textContent = 'Applications open soon. Check back here when they do.';
-      return;
-    }
     const items = reqItems(), t = tasks(), xh = String(cfg.xHandle || '').replace(/^@/, '');
     const keepEmbeds = [];
     list.innerHTML = '';
@@ -490,11 +501,13 @@
           btn(req.xBusy ? 'Checking…' : 'Verify', '', verifyX).disabled = req.xBusy;
           btn('Use another handle', 'ghost', () => { req.xCode = ''; req.xErr = ''; drawAll(); });
         } else {
-          hint.textContent = !cfg.sheetEndpoint ? 'Type your X handle.' : dcOn ? 'Prove it’s yours: you’ll post a one-time code from it.' : 'Prove it’s yours by posting a one-time code. This is also your login: come back any time to check your spot.';
+          hint.textContent = !cfg.sheetEndpoint && dcOn ? 'Type your X handle.' : dcOn ? 'Prove it’s yours: you’ll post a one-time code from it.' : 'Prove it’s yours by posting a one-time code. This is also your login: come back any time to check your spot.';
           const inp = el('input', 'rq-input'); inp.id = 'rq-xh'; inp.placeholder = '@yourhandle'; inp.value = x.handle ? '@' + x.handle : ''; inp.autocomplete = 'off'; act.appendChild(inp);
-          btn(req.xBusy ? 'One sec…' : cfg.sheetEndpoint ? 'Get my code' : 'Save', '', getXCode).disabled = req.xBusy;
+          btn(req.xBusy ? 'One sec…' : cfg.sheetEndpoint || !dcOn ? 'Get my code' : 'Save', '', getXCode).disabled = req.xBusy;
         }
         if (req.xErr) { const e = el('small', 'req-err'); e.textContent = req.xErr; act.appendChild(e); }
+      } else if (it.id === 'soon') {
+        hint.textContent = it.hint;
       } else if (it.id === 'follow') {
         hint.textContent = it.ok ? 'Followed.' : 'Opens X. Come back here after.';
         link(it.ok ? 'Open @' + xh : 'Follow @' + xh, 'https://x.com/intent/follow?screen_name=' + encodeURIComponent(xh), it.ok ? 'ghost' : 'primary', () => markTask('follow'));
@@ -510,7 +523,8 @@
     keepEmbeds.forEach(([body, box]) => body.appendChild(box));
     if (window.twttr && window.twttr.widgets) keepEmbeds.forEach(([, box]) => { if (!box.querySelector('iframe')) window.twttr.widgets.load(box); });
     const c = reqCount(), note = $('#reqs-note');
-    if (note) note.textContent = (c.done === c.all ? 'All done. The application is unlocked below.' : c.done + ' of ' + c.all + ' done.') +
+    if (note && !cfg.sheetEndpoint && !dcOn) note.textContent = auth ? 'You’re verified. Applications open soon: come back here when they do.' : 'Applications open soon. Verify your X now so you’re ready.';
+    else if (note) note.textContent = (c.done === c.all ? 'All done. The application is unlocked below.' : c.done + ' of ' + c.all + ' done.') +
       (cfg.xHandle || posts.length ? ' X doesn’t let sites see follows, likes or reposts, so they’re spot-checked before the list goes out.' : '');
   }
 
@@ -541,6 +555,7 @@
   }
 
   async function startAccount() {
+    if (APP && cfg.sheetEndpoint && auth && !auth.session) { auth = null; localStorage.removeItem(AUTH); }
     const returned = await finishLogin();
     restore(); drawAll();
     if (returned && auth) setTimeout(() => $(location.hash || '#me').scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
