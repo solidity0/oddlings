@@ -84,10 +84,10 @@
     if (!stage._lockObs) { stage._lockObs = new MutationObserver(() => { put(); const d = stage.querySelector('.stage-done'); if (d && d !== stage.lastElementChild) stage.appendChild(d); }); stage._lockObs.observe(stage, { childList: true }); }
   }
 
-  // after applying, games that support it offer a replay just for fun (it changes nothing in the application)
+  // once passed, games that support it offer a replay just for fun (it changes nothing in the application)
   function addReplay() {
     const stage = $('#stage'), d = stage && stage.querySelector('.stage-done');
-    if (!d || !WL.playForFun || !localStorage.getItem(applied) || d.querySelector('.replay-fun')) return;
+    if (!d || !WL.playForFun || d.querySelector('.replay-fun')) return;
     const b = el('button', 'btn replay-fun', 'Play again for fun'); b.type = 'button';
     b.onclick = () => {
       if (stage._lockObs) { stage._lockObs.disconnect(); stage._lockObs = null; }
@@ -689,5 +689,5 @@
   }
   function reportProgress(text) { gameProgress = String(text || ''); showProgress(); saveProgress({ hunt: gameProgress }); }
   showProgress();
-  window.WL = { cfg, done, progress: reportProgress, toast, svgUrl, pretty, rnd, el, stage: $('#stage'), hint: $('#play-hint'), onReplay: null };
+  window.WL = { cfg, done, progress: reportProgress, addReplay, toast, svgUrl, pretty, rnd, el, stage: $('#stage'), hint: $('#play-hint'), onReplay: null };
 })();
