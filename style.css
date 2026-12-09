@@ -84,3 +84,8 @@ body{overflow-x:clip}
 #apply-form .err{text-align:center}
 #apply-form button[type=submit]{display:block;margin-left:auto;margin-right:auto}
 #done{text-align:center}
+/* the result card: centered header, art and details side by side as one centered block, vertically lined up */
+#pass h2{text-align:center;padding-left:0!important;padding-right:0!important}
+#pass h2::after{margin-left:auto!important;margin-right:auto!important}
+#pass .pass{max-width:860px;margin-left:auto;margin-right:auto;align-items:center}
+@media (max-width:720px){#pass .pass-art{width:100%;max-width:360px;justify-self:center}#pass .pass-info{text-align:center}#pass .pass-info .row{justify-content:center}#pass .traits{text-align:left}}
