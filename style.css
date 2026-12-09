@@ -91,3 +91,5 @@ body{overflow-x:clip}
 @media (max-width:720px){#pass .pass-art{width:100%;max-width:360px;justify-self:center}#pass .pass-info{text-align:center}#pass .pass-info .row{justify-content:center}#pass .traits{text-align:left}}
 /* the picture column shrinks to the picture, which app.js sizes to the height of the details */
 @media (min-width:721px){#pass .pass{grid-template-columns:auto minmax(0,1fr);align-items:start}#pass .pass-art{aspect-ratio:auto;box-sizing:border-box;justify-self:end}}
+/* the piece's name sits centered right under the section title, above the picture and traits */
+#pass .pass-name{text-align:center;margin:-4px 0 18px}
