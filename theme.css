@@ -70,4 +70,8 @@ input:focus,textarea:focus{border-color:var(--accent);box-shadow:none;outline:no
 .hero-art{margin-top:10px}
 .steps li{white-space:nowrap}
 @media(max-width:940px){.steps{grid-template-columns:minmax(0,300px)}}
-:root{--tag-ink:#fff}
+
+/* result card: a paperclipped polaroid with the file stamp on its strip, traits as a typed form */
+#pass .pass-card::before{content:'';position:absolute;z-index:4;top:-16px;left:28px;width:14px;height:48px;border:3px solid #9a9a9a;border-radius:9px;transform:rotate(-6deg)}
+#pass .pass-tag{left:50%;bottom:5px;transform:translateX(-50%) rotate(-3deg);padding:3px 10px;font:700 12px/1 'Courier Prime',monospace;letter-spacing:.22em;text-transform:uppercase;color:var(--accent);border:2px solid var(--accent);background:transparent}
+#pass .pass-name::before{content:'Patient: ';font:700 12px/1 'Courier Prime',monospace;letter-spacing:.14em;color:var(--accent);vertical-align:middle}

@@ -90,10 +90,9 @@ body{overflow-x:clip}
 /* the picture column shrinks to the picture, which app.js sizes to the height of the details */
 @media (min-width:721px){#pass .pass{grid-template-columns:auto minmax(0,1fr);align-items:start}#pass .pass-card{justify-self:end}#pass .pass-art{aspect-ratio:auto;box-sizing:border-box}}
 /* the piece's name sits centered right under the section title, above the picture and traits */
-/* the section label sits on the picture card as a tab across its top edge; the name heads the traits table */
-#pass .pass-card{position:relative;padding-top:14px}
-#pass .pass-tag{position:absolute;left:50%;top:0;z-index:3;transform:translateX(-50%);margin:0;padding:7px 16px;white-space:nowrap;
-  font-size:15px;line-height:1;letter-spacing:.08em;text-transform:uppercase;background:var(--accent);color:var(--tag-ink,#111);border-radius:999px;box-shadow:0 4px 14px #0007;text-shadow:none}
-#pass .pass-tag::before,#pass .pass-tag::after{display:none!important}
-#pass .pass-name{margin:0 0 10px;padding-bottom:8px;border-bottom:1px solid color-mix(in srgb,currentColor 25%,transparent);text-align:left}
+/* result card structure only: each theme gives the label, name and traits their own look */
+#pass .pass-card{position:relative}
+#pass .pass-tag{position:absolute;z-index:3;margin:0;padding:0;white-space:nowrap;text-shadow:none}
+#pass .pass-tag::before,#pass .pass-tag::after{display:none}
+#pass .pass-name{text-align:left}
 @media (max-width:720px){#pass .pass-name{text-align:center}}
