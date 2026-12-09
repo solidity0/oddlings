@@ -84,15 +84,19 @@
     if (!stage._lockObs) { stage._lockObs = new MutationObserver(() => { put(); const d = stage.querySelector('.stage-done'); if (d && d !== stage.lastElementChild) stage.appendChild(d); }); stage._lockObs.observe(stage, { childList: true }); }
   }
 
+  // lift the sealed card so a passed game can be played again (for fun; the application is untouched)
+  function unseal() {
+    const stage = $('#stage'); if (!stage) return;
+    if (stage._lockObs) { stage._lockObs.disconnect(); stage._lockObs = null; }
+    const d = stage.querySelector('.stage-done'); if (d) d.remove();
+    WL.locked = false;
+  }
   // once passed, games that support it offer a replay just for fun (it changes nothing in the application)
   function addReplay() {
     const stage = $('#stage'), d = stage && stage.querySelector('.stage-done');
     if (!d || !WL.playForFun || d.querySelector('.replay-fun')) return;
     const b = el('button', 'btn replay-fun', 'Play again for fun'); b.type = 'button';
-    b.onclick = () => {
-      if (stage._lockObs) { stage._lockObs.disconnect(); stage._lockObs = null; }
-      d.remove(); WL.locked = false; WL.playForFun();
-    };
+    b.onclick = () => { unseal(); WL.playForFun(); };
     d.appendChild(b);
   }
 
@@ -692,6 +696,6 @@
   }
   function reportProgress(text) { gameProgress = String(text || ''); showProgress(); saveProgress({ hunt: gameProgress }); }
   showProgress();
-  window.WL = { cfg, done, progress: reportProgress, addReplay,
+  window.WL = { cfg, done, progress: reportProgress, addReplay, unseal,
     saveGame: (g) => saveProgress({ game: g ? Object.assign({}, g, { at: Date.now() }) : null }), savedGame: () => progress.game || null, toast, svgUrl, pretty, rnd, el, stage: $('#stage'), hint: $('#play-hint'), onReplay: null };
 })();
