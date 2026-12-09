@@ -7,11 +7,12 @@
 <meta name="description" content="Hand-inked patients of Ward 13, with eyes that glow in the dark. Survive the night shift, then apply for the whitelist.">
 <meta property="og:title" content="Oddlings — Whitelist">
 <meta property="og:description" content="Hand-inked patients of Ward 13, with eyes that glow in the dark. Survive the night shift, then apply for the whitelist.">
-<meta name="theme-color" content="#0b0b0a">
+<meta name="theme-color" content="#0b0b0a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f5f5f4" media="(prefers-color-scheme: light)">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <style>:root{--accent:#c1121f;--accent-2:#e9e4d8;--bg:#0b0b0a;}</style>
 <link rel="stylesheet" href="style.css?v=ffd3e3b1">
-<link rel="stylesheet" href="theme.css?v=3ae5354b">
+<link rel="stylesheet" href="theme.css?v=1ceaf35a">
 </head>
 <body class="site-oddlings" data-dc-connect="Admit me with Discord" data-dc-login="Check in" data-dc-note="Admitted patients can check back any time for their discharge status. Your file is kept on record.">
 <header class="top">
@@ -46,6 +47,8 @@
     <div class="row me-actions"><a class="btn primary" id="me-go" href="#play"></a><button class="btn ghost" type="button" id="me-out">Log out</button></div>
   </section>
 
+
+
   <section id="play" class="panel">
     <h2>Night watch</h2>
     <p class="hint" id="play-hint">Four cameras, one patient per room. Every time a feed glitches, that patient may creep closer to your door. Tap the camera of whoever came closer to flash them back, but every wrong tap is a false alarm. The night speeds up. Hold until 6 AM.</p>
@@ -70,6 +73,7 @@
     </div>
   </section>
 
+
   <section id="apply" class="panel locked" hidden>
     <h2>Staff report</h2>
     <p class="hint" id="apply-lock">Survive the night shift first.</p>
@@ -82,11 +86,13 @@
         <input name="x" id="f-x" autocomplete="off" spellcheck="false" placeholder="@yourhandle" required>
         <small class="err" data-for="x"></small>
       </label>
+
       <label>Discord username
         <input name="discord" id="f-discord" autocomplete="off" spellcheck="false" placeholder="yourname" required>
         <span class="dc-field" id="dc-field" hidden></span>
         <small class="err" data-for="discord"></small>
       </label>
+
       <label><span id="q-label">Why do you want an Oddling?</span>
         <textarea name="answer" id="f-answer" rows="3" maxlength="500" required></textarea>
         <small class="err" data-for="answer"></small>
@@ -112,5 +118,6 @@
 <script src="app.js?v=d5da7e85"></script>
 <script src="music.js?v=17ace03a"></script>
 <script src="hero.js?v=96af1e34"></script>
-<script src="play.js?v=2e26b3d5"></script></body>
+<script src="play.js?v=2e26b3d5"></script>
+</body>
 </html>
