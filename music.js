@@ -57,17 +57,21 @@
         { inst: 'servo', vol: 0.08, chance: 0.65, pat: ['................', '........x.......', '................', 'x...............'] }
       ] },
     // embers and howls: deep sub drone, slow gliding howl, heartbeat, crackling fire
-    'ink-pups': { bpm: 66, root: 54, scale: [0, 2, 3, 5, 7, 8, 10], prog: [0, 5, 3, 4], vol: 0.5,
+    'ink-pups': { bpm: 92, swing: 0.12, root: 55, scale: [0, 2, 4, 5, 7, 9, 10], prog: [0, 3, 4, 0], vol: 0.5,
       parts: [
-        { inst: 'howl', oct: 1, vol: 0.09, echo: 0.45, pat: ['4.......2.......', '................', '7.......4.......', '................'] },
-        { inst: 'drone', oct: -1, vol: 0.14 },
-        { inst: 'pad', oct: 0, vol: 0.05, type: 'sawtooth', cut: 500 },
-        { inst: 'kick', vol: 0.45, pat: 'x.o.............' },
-        { inst: 'crackle', vol: 0.09 },
-        // the pack: barks (sometimes a double woof), a low growl, a whine
-        { inst: 'bark', vol: 0.2, chance: 0.8, pat: ['................', '........x.......', '................', '....x.......x...'] },
-        { inst: 'growl', vol: 0.12, chance: 0.6, pat: ['x...............', '................', '........x.......', '................'] },
-        { inst: 'whine', vol: 0.05, chance: 0.5, pat: ['................', '................', '................', '........x.......'] }
+        // a scratchy little walking tune on a plucked bass and a whistle, so the dogs have something to bark over
+        { inst: 'bass', type: 'triangle', oct: -1, vol: 0.34, pat: ['0...4...2...4...', '0...4...0...7...'] },
+        { inst: 'pluck', oct: 0, vol: 0.16, echo: 0.2, pat: ['..4...4...2...2.', '..4...7...4...2.'] },
+        { inst: 'kick', vol: 0.32, pat: 'x.......x.......' },
+        { inst: 'hat', vol: 0.035, pat: '..x...x...x...x.' },
+        // the pack: a big dog and a small dog answering each other, yips, panting, a growl, and a howl chorus every few bars
+        { inst: 'bark', k: 0.8, vol: 0.24, chance: 0.85, pat: ['x...............', '........x.......', 'x.......x.......', '................'] },
+        { inst: 'bark', k: 1.35, vol: 0.18, chance: 0.8, pat: ['....x...........', '............x...', '................', '....x.x.........'] },
+        { inst: 'yip', k: 1.1, vol: 0.12, chance: 0.6, pat: ['..........x.....', '..x.............', '..............x.', '................'] },
+        { inst: 'pant', vol: 0.06, chance: 0.5, pat: ['................', '................', '................', '........x.......'] },
+        { inst: 'growl', vol: 0.1, chance: 0.5, pat: ['................', 'x...............', '................', '................'] },
+        { inst: 'howl', oct: 1, vol: 0.08, echo: 0.4, pat: ['................', '................', '................', '4.......2.......', '................', '................', '................', '7.......4.......'] },
+        { inst: 'howl', oct: 0, vol: 0.06, echo: 0.4, pat: ['................', '................', '................', '2.......0.......', '................', '................', '................', '4.......2.......'] }
       ] },
     // spooky chiptune: square lead, triangle bass, noise drums
     grimkin: { bpm: 124, root: 55, scale: [0, 2, 3, 5, 7, 8, 11], prog: [0, 3, 4, 0], vol: 0.36,
@@ -84,7 +88,7 @@
   // ---------------------------------------------------------------- synth
   // a quarter second of silence (WAV), played in a loop so iPhones treat the page as media playback
   const SILENT = 'data:audio/wav;base64,UklGRvQHAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YdAHAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
-  let unlockEl = null;
+  let unlockEl = null, fxBus = null;
   let ac = null, master = null, echoIn = null, noiseBuf = null, playing = false, timer = 0, step = 0, nextT = 0, audioEl = null;
   const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
   function setup() {
@@ -92,6 +96,7 @@
     const comp = ac.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 4;
     master = ac.createGain(); master.gain.value = 0;
     master.connect(comp); comp.connect(ac.destination);
+    fxBus = ac.createGain(); fxBus.gain.value = 0.9; fxBus.connect(comp);
     // a tape-ish echo shared by the parts that ask for it
     echoIn = ac.createGain();
     const d = ac.createDelay(1.5), fb = ac.createGain(), tone = ac.createBiquadFilter();
@@ -100,7 +105,7 @@
     noiseBuf = ac.createBuffer(1, ac.sampleRate * 1, ac.sampleRate);
     const ch = noiseBuf.getChannelData(0); for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
   }
-  function out(part, g) { g.connect(master); if (part.echo) { const s = ac.createGain(); s.gain.value = part.echo; g.connect(s); s.connect(echoIn); } }
+  function out(part, g) { g.connect(part.bus || master); if (part.echo) { const s = ac.createGain(); s.gain.value = part.echo; g.connect(s); s.connect(echoIn); } }
   function env(g, t, a, peak, dec, sus, rel, len) {
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a);
     g.gain.exponentialRampToValueAtTime(Math.max(0.0001, peak * sus), t + a + dec);
@@ -144,8 +149,21 @@
         o.connect(f); f.connect(g); out(p, g); o.start(at); o.stop(at + 0.2);
         noise(p, at, 0.07, 'bandpass', 1400 * k, 1.2, p.vol * v * 0.7);
       };
-      const k = 0.85 + Math.random() * 0.3; one(t, k);
+      const k = (p.k || 1) * (0.88 + Math.random() * 0.24); one(t, k);
       if (Math.random() < 0.5) one(t + 0.2 + Math.random() * 0.06, k * 1.04);
+    },
+    yip: (p, t, v) => {
+      const k = (p.k || 1) * (0.9 + Math.random() * 0.2);
+      [0, 0.14].slice(0, Math.random() < 0.6 ? 2 : 1).forEach((d) => {
+        const at = t + d, o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
+        o.type = 'sawtooth'; o.frequency.setValueAtTime(1150 * k, at); o.frequency.exponentialRampToValueAtTime(720 * k, at + 0.08);
+        f.type = 'bandpass'; f.frequency.value = 1900 * k; f.Q.value = 2;
+        g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(p.vol * v, at + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.1);
+        o.connect(f); f.connect(g); out(p, g); o.start(at); o.stop(at + 0.12);
+      });
+    },
+    pant: (p, t, v) => {
+      for (let i = 0; i < 6; i++) noise(p, t + i * 0.17, 0.11, 'bandpass', i % 2 ? 1300 : 1750, 1.4, p.vol * v * (i % 2 ? 0.7 : 1));
     },
     growl: (p, t, v) => {
       const o = ac.createOscillator(), lfo = ac.createOscillator(), lg = ac.createGain(), f = ac.createBiquadFilter(), g = ac.createGain(), amp = ac.createGain();
@@ -319,5 +337,13 @@
     if (audioEl) { document.hidden ? audioEl.pause() : audioEl.play().catch(() => {}); return; }
     if (ac) { if (document.hidden) ac.suspend(); else { ac.resume(); if (unlockEl) unlockEl.play().catch(() => {}); } }
   });
-  window.WLMusic = { start, stop, get playing() { return playing; }, track };
+  function sfx(name, o) {
+    if (localStorage.getItem(KEY) === 'off' || !INST[name]) return false;
+    if (!ac) setup();
+    ac.resume();
+    const p = Object.assign({ vol: 0.3, bus: fxBus }, o || {}), t = ac.currentTime + 0.02;
+    if (name === 'howl') INST.howl(p, t, 420 * (p.k || 1), 0.22); else INST[name](p, t, 1);
+    return true;
+  }
+  window.WLMusic = { sfx, start, stop, get playing() { return playing; }, track };
 })();
