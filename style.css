@@ -148,3 +148,10 @@ body{overflow-x:clip}
 .reqs-note{text-align:center;max-width:620px;margin:14px auto 0}
 #apply.locked #apply-form{opacity:.45;filter:grayscale(.6);pointer-events:none}
 @media (max-width:560px){.req{grid-template-columns:auto 1fr;padding:12px}.req-mark{grid-column:2;grid-row:1;justify-self:end;margin-top:-2px}.req-body{grid-column:1/-1}}
+
+/* unfinished steps: to do (wait) and in progress (doing) */
+.req.doing{border-color:color-mix(in srgb,#f0b232 55%,transparent)}
+.req.doing .req-mark{border:2px dashed #f0b232;animation:rq-spin 2.4s linear infinite}
+.req.doing .req-n{opacity:1;border-color:#f0b232;color:#f0b232}
+@keyframes rq-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.req.doing .req-mark{animation:none}}

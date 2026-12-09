@@ -330,7 +330,7 @@
 
   function reqItems() {
     const t = tasks(), items = [];
-    if (!dcOn) items.push({ id: 'x', label: 'Verify your X account', ok: !!auth });
+    if (!dcOn) items.push({ id: 'x', label: 'Verify your X account', ok: auth ? true : null, doing: !!(req.xCode && progress.x && progress.x.handle) });
     else items.push({ id: 'discord', label: 'Connect Discord', ok: !!auth });
     if (dcOn && cfg.minAccountAgeDays > 0) items.push({ id: 'age', label: 'Discord account older than ' + fmtAge(cfg.minAccountAgeDays), ok: auth ? ageDays(auth.user.id) >= cfg.minAccountAgeDays : null });
     if (dcOn && cfg.discordServerId) {
@@ -342,8 +342,8 @@
     // until the collection's X account is up, its steps show as coming soon
     if (!dcOn && !cfg.xHandle) items.push({ id: 'soon', label: 'Follow ' + (cfg.name || 'us') + ' on X', hint: 'The account goes up soon.', ok: null });
     if (!dcOn && !posts.length) items.push({ id: 'soon', label: 'Like and repost the pinned post', hint: 'Coming with the account.', ok: null });
-    if (cfg.xHandle) items.push({ id: 'follow', label: 'Follow @' + String(cfg.xHandle).replace(/^@/, '') + ' on X', ok: !!t.follow });
-    posts.forEach((p, i) => items.push({ id: 'post', post: p, n: i, label: (posts.length > 1 ? 'Like and repost post ' + (i + 1) : 'Like and repost the pinned post'), ok: !!((t.like || {})[p.id] && (t.repost || {})[p.id]) }));
+    if (cfg.xHandle) items.push({ id: 'follow', label: 'Follow @' + String(cfg.xHandle).replace(/^@/, '') + ' on X', ok: t.follow ? true : null });
+    posts.forEach((p, i) => items.push({ id: 'post', post: p, n: i, label: (posts.length > 1 ? 'Like and repost post ' + (i + 1) : 'Like and repost the pinned post'), ok: (t.like || {})[p.id] && (t.repost || {})[p.id] ? true : null, doing: !!((t.like || {})[p.id] || (t.repost || {})[p.id]) }));
     return items;
   }
   function reqCount() { const it = reqItems(); return { all: it.length, done: it.filter((i) => i.ok === true).length }; }
@@ -460,7 +460,7 @@
     const keepEmbeds = [];
     list.innerHTML = '';
     items.forEach((it, i) => {
-      const li = el('li', 'req ' + (it.ok === true ? 'ok' : it.ok === false ? 'no' : 'wait'));
+      const li = el('li', 'req ' + (it.ok === true ? 'ok' : it.ok === false ? 'no' : it.doing ? 'doing' : 'wait'));
       li.innerHTML = '<span class="req-n">' + (i + 1) + '</span><div class="req-body"><b class="req-label"></b><small class="req-hint"></small><div class="req-do"></div></div><span class="req-mark" aria-hidden="true"></span>';
       li.querySelector('.req-label').textContent = it.label;
       const hint = li.querySelector('.req-hint'), act = li.querySelector('.req-do');
