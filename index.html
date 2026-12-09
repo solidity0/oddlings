@@ -35,6 +35,17 @@
     <div class="hero-art" id="hero-art" aria-hidden="true"></div>
   </section>
 
+  <section id="me" class="panel me" hidden aria-live="polite">
+    <h2>Your spot</h2>
+    <div class="me-card">
+      <img class="me-av" id="me-av" alt="">
+      <div class="me-who"><b id="me-name"></b><span id="me-user"></span><span class="me-server" id="me-server" hidden></span></div>
+      <div class="me-status" id="me-status"></div>
+    </div>
+    <ol class="me-steps" id="me-steps"></ol>
+    <div class="row me-actions"><a class="btn primary" id="me-go" href="#play"></a><button class="btn ghost" type="button" id="me-out">Log out</button></div>
+  </section>
+
   <section id="play" class="panel">
     <h2>Night watch</h2>
     <p class="hint" id="play-hint">Four cameras, one patient per room. Every time a feed glitches, that patient may creep closer to your door. Tap the camera of whoever came closer to flash them back, but every wrong tap is a false alarm. The night speeds up. Hold until 6 AM.</p>
@@ -73,6 +84,7 @@
       </label>
       <label>Discord username
         <input name="discord" id="f-discord" autocomplete="off" spellcheck="false" placeholder="yourname" required>
+        <span class="dc-field" id="dc-field" hidden></span>
         <small class="err" data-for="discord"></small>
       </label>
       <label><span id="q-label">Why do you want an Oddling?</span>

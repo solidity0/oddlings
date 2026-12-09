@@ -9,5 +9,11 @@ window.SITE = {
   // links shown in the top bar (leave empty to hide)
   xUrl: '',
   discordUrl: '',
+  // Discord login (SETUP.md step 2): your Discord app's Client ID. Empty keeps a plain username box.
+  discordClientId: '',
+  // optional: your Discord server ID, to show players whether they've joined it
+  discordServerId: '',
+  // optional: when the list comes out, shown to players who applied, e.g. 'Dec 20'
+  resultsDate: '',
   question: "Why do you want an Oddling?"
 };

@@ -15,11 +15,34 @@ Applications are saved to a Google Sheet you own. One sheet and one script serve
 
 The same URL goes into `config.js` on all six sites.
 
-Each row records the time, wallet, X handle, Discord username, answer, the piece the visitor got, and its traits. The script rejects a wallet or X handle that has already applied to the same collection.
+Each row records the time, wallet, X handle, Discord username, answer, the piece the visitor got, its traits, the player's Discord ID and a **Status**. The script rejects a Discord account, wallet or X handle that has already applied to the same collection.
+
+**Telling players where they stand:** pick a value in the **Status** column (dropdown): *Whitelisted*, *Waitlist* or *Not selected*. New rows start as *Under review*. Players see their status in **Your spot** at the top of the site whenever they log in with Discord, on any device. A **Progress** tab is also created; it keeps each player's game progress and you can ignore it.
 
 If you edit the script later, use **Deploy → Manage deployments → Edit → New version**. That keeps the same URL.
 
-## 2. Everyday settings (`config.js`)
+## 2. Connect Discord login (once, for all six sites)
+
+Players connect Discord instead of typing a username. Their real Discord name goes on the application, they can log back in any time to check if they made the list, and their progress (game passed, chosen piece, form draft) follows them to any device. One login works on all six sites.
+
+1. Open https://discord.com/developers/applications, click **New Application**, and name it (for example "Whitelist").
+2. Open **OAuth2**. Copy the **Client ID**. No client secret is needed.
+3. Under **Redirects**, add each site's address exactly, with the trailing slash, and save:
+   - `https://solidity0.github.io/drifters/`
+   - `https://solidity0.github.io/glyphs/`
+   - `https://solidity0.github.io/oddlings/`
+   - `https://solidity0.github.io/afterbots/`
+   - `https://solidity0.github.io/ink-pups/`
+   - `https://solidity0.github.io/grimkin/`
+4. In each site's [`config.js`](config.js), paste the Client ID into `discordClientId`. Optional:
+   - `discordServerId`: your server's ID (Discord **Settings → Advanced → Developer Mode**, then right-click the server → **Copy Server ID**). Players then see whether they've joined it, with a join link from `discordUrl`.
+   - `resultsDate`: when the list comes out, like `'Dec 20'`.
+
+The script requires a Discord login for every application. If you decide not to use Discord login, set `REQUIRE_DISCORD = false` at the top of the script and redeploy.
+
+If you move the sites to your own domain, add the new addresses under **Redirects** too.
+
+## 3. Everyday settings (`config.js`)
 
 | Setting | What it does |
 |---|---|
@@ -28,8 +51,11 @@ If you edit the script later, use **Deploy → Manage deployments → Edit → N
 | `open` | `false` closes applications |
 | `xUrl`, `discordUrl` | Links in the top bar. Leave empty to hide them |
 | `question` | The short-answer question on the form |
+| `discordClientId` | Discord app Client ID (step 2). Empty keeps a plain username box |
+| `discordServerId` | Optional: your Discord server ID, to show players whether they've joined |
+| `resultsDate` | Optional: when the list comes out, shown in **Your spot** |
 
-## 3. Renaming the collection or adding a domain
+## 4. Renaming the collection or adding a domain
 
 - **New name:** change `name` in `config.js`. To change the web address too, rename the repo in **Settings → General**. The GitHub Pages address follows the repo name.
 - **Your own domain:** in **Settings → Pages → Custom domain**, enter the domain, then add the DNS records GitHub shows at your domain registrar.
