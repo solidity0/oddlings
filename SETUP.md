@@ -42,7 +42,24 @@ The script requires a Discord login for every application. If you decide not to 
 
 If you move the sites to your own domain, add the new addresses under **Redirects** too.
 
-## 3. Everyday settings (`config.js`)
+## 3. Requirements (Drifters, Glyphs, AfterBots and Ink Pups)
+
+These four sites have no game. Applicants work through a checklist, and the application unlocks when every line is done. Set the requirements in that site's [`config.js`](config.js). The Apps Script reads the same file from the live site, so the checks can't be skipped from a browser. After editing, allow up to 10 minutes for the script to pick up the change.
+
+| Setting | Requirement | How it's checked |
+|---|---|---|
+| `minAccountAgeDays` | Discord account at least this many days old (blocks fresh alts). `0` turns it off | From the Discord account ID |
+| `discordServerId`, `discordServerName`, `discordUrl` | Member of your server, with the rules screening accepted. `discordUrl` is the invite link | Live with Discord, again when they apply |
+| `discordRoles` | Has one of these roles, written `'roleId:Role name'` (right-click a role → **Copy Role ID**) | Live with Discord, again when they apply |
+| `linkX` | Proves they own their X account by posting a one-time code | X's public embed, like Raffix. One X account per Discord account |
+| `xHandle` | Follows your collection's X account | The follow button was used |
+| `pinnedPosts` | Likes and reposts each of these posts. Paste the full post links | The like and repost buttons were used |
+
+X doesn't let websites see who followed, liked or reposted without its paid API, so those three count once the buttons are used. Raffix works the same way. Spot-check your winners before the list goes out: the **Tasks** column shows what each applicant did, and **X verified** shows that their X handle is really theirs.
+
+The verification post applicants send includes their code and a link to your first pinned post, so it also spreads the post.
+
+## 4. Everyday settings (`config.js`)
 
 | Setting | What it does |
 |---|---|
@@ -55,7 +72,7 @@ If you move the sites to your own domain, add the new addresses under **Redirect
 | `discordServerId` | Optional: your Discord server ID, to show players whether they've joined |
 | `resultsDate` | Optional: when the list comes out, shown in **Your spot** |
 
-## 4. Renaming the collection or adding a domain
+## 5. Renaming the collection or adding a domain
 
 - **New name:** change `name` in `config.js`. To change the web address too, rename the repo in **Settings → General**. The GitHub Pages address follows the repo name.
 - **Your own domain:** in **Settings → Pages → Custom domain**, enter the domain, then add the DNS records GitHub shows at your domain registrar.
