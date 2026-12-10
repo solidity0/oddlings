@@ -164,7 +164,7 @@
   // covers all of them. Progress is kept on this device and, once connected, in the sheet for any device.
   // Application-only sites have no Discord: applicants log in by proving their X account instead (one login for all four).
   const dcOn = !!cfg.discordClientId && !STEPS, XL = !dcOn, slug = cfg.slug || 'site';
-  const AUTH = XL ? 'wl-x' : 'wl-discord', PROG = 'wl-progress-' + slug;
+  const AUTH = XL ? 'wl-x-' + slug : 'wl-discord', PROG = 'wl-progress-' + slug;
   const readJSON = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
   let auth = readJSON(AUTH);
   if (auth && auth.exp && auth.exp < Date.now()) { auth = null; localStorage.removeItem(AUTH); }
@@ -456,11 +456,11 @@
   // Before the sheet is connected the page checks the post itself. Once it is, the Apps Script checks it
   // (and asks everyone to verify once more, so every login it sees was checked by it).
   function localCode(h) {
-    let a = 2166136261; const t = 'wl-x:' + h.toLowerCase();
+    let a = 2166136261; const t = 'wl-x:' + slug + ':' + h.toLowerCase();
     for (let i = 0; i < t.length; i++) { a ^= t.charCodeAt(i); a = Math.imul(a, 16777619) >>> 0; }
     const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let c = '';
     for (let i = 0; i < 6; i++) { c += abc[a % 32]; a = Math.imul(a ^ (a >>> 13), 2654435761) >>> 0; }
-    return 'WL-' + c;
+    return slug.replace(/[^a-z]/gi, '').slice(0, 3).toUpperCase() + '-' + c;
   }
   async function verifyLocal(handle, url) {
     const id = tweetId(url), who = (String(url).match(/(?:x|twitter)\.com\/([A-Za-z0-9_]{1,15})\//i) || [])[1] || handle;

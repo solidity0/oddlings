@@ -110,27 +110,29 @@ function login(d) {
 }
 
 function issue(user) {
-  const payload = [user.id, Date.now() + SESSION_DAYS * 86400000, b64(user.username), b64(user.name), b64(user.avatar || '')].join('.');
+  const payload = [user.id, Date.now() + SESSION_DAYS * 86400000, b64(user.username), b64(user.name), b64(user.avatar || '')].concat(user.site ? [b64(user.site)] : []).join('.');
   return payload + '.' + sign(payload);
 }
 
 /** Checks the signed session; returns the Discord user it was issued to. */
-function verify(session) {
+function verify(session, slug) {
   const parts = String(session || '').split('.');
-  if (parts.length !== 6) throw fail('Please log in again.', 'discord_reauth');
+  if (parts.length !== 6 && parts.length !== 7) throw fail('Please log in again.', 'discord_reauth');
   const sig = parts.pop(), payload = parts.join('.');
   if (sign(payload) !== sig || Number(parts[1]) < Date.now()) throw fail('Please log in again.', 'discord_reauth');
+  // an X sign-in only counts on the site it was made for
+  if (parts.length === 7 && slug && unb64(parts[5]) !== slug) throw fail('Please sign in again.', 'discord_reauth');
   return { id: parts[0], username: unb64(parts[2]), name: unb64(parts[3]), avatar: parts[4] ? unb64(parts[4]) : '' };
 }
 
 function me(d) {
-  const user = verify(d.session);
+  const user = verify(d.session, slugOf(d));
   return Object.assign({ ok: true, user: user }, standing(user, slugOf(d)));
 }
 
 /** Live requirement check for the checklist: account age, membership, rules screening, roles. */
 function check(d) {
-  const user = verify(d.session), conf = siteConfig(slugOf(d));
+  const user = verify(d.session, slugOf(d)), conf = siteConfig(slugOf(d));
   if (isX(user)) return { ok: true };
   const out = { ok: true, ageDays: Math.floor(ageDays(user.id)) };
   if (conf.discordServerId) {
@@ -156,16 +158,17 @@ const TWEET_RE = /^https?:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\/([A-Za-z0-9
 const isX = (user) => String(user.id).indexOf('x-') === 0;
 
 /** The same handle always gets the same code, so nothing has to be stored. Only its owner can post it. */
-function codeFor(handle) {
-  const raw = Utilities.computeHmacSha256Signature('x:' + handle.toLowerCase(), secret());
+// every site has its own code (and prefix), so a post only signs someone in on that collection's site
+function codeFor(handle, slug) {
+  const raw = Utilities.computeHmacSha256Signature('x:' + slug + ':' + handle.toLowerCase(), secret());
   const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  return 'WL-' + raw.slice(0, 6).map((b) => abc[(b + 256) % 32]).join('');
+  return String(slug).replace(/[^a-z]/gi, '').slice(0, 3).toUpperCase() + '-' + raw.slice(0, 6).map((b) => abc[(b + 256) % 32]).join('');
 }
 
 function xcode(d) {
   const h = String(d.handle || '').replace(/^@/, '');
   if (!HANDLE_RE.test(h)) throw fail('That X handle looks wrong.');
-  return { ok: true, code: codeFor(h) };
+  return { ok: true, code: codeFor(h, slugOf(d)) };
 }
 
 /** Checks the code post and logs the applicant in as that X account. */
@@ -181,7 +184,7 @@ function xverify(d) {
   const data = JSON.parse(res.getContentText() || '{}');
   const author = String(data.author_url || '').replace(/\/+$/, '').split('/').pop() || '';
   if (author.toLowerCase() !== h.toLowerCase()) throw fail('That post was made by @' + (author || '?') + ', not @' + h + '.');
-  const code = codeFor(author);
+  const code = codeFor(author, slugOf(d));
   if (String(data.html || '').indexOf(code) < 0) throw fail('The post doesn’t contain your code ' + code + '.');
   // the account's picture and age come from X's public post data (the same data X's own embeds use, no API key).
   // X doesn't share follower counts this way, so there is no follower check.
@@ -190,7 +193,7 @@ function xverify(d) {
   const min = conf.minXAgeDays == null ? 30 : Number(conf.minXAgeDays) || 0;
   if (prof.days != null && min > 0 && prof.days < min)
     throw fail('Your X account must be at least ' + min + ' days old to apply (yours: ' + prof.days + ').', 'x_too_new');
-  const user = { id: 'x-' + author.toLowerCase(), username: author, name: '@' + author, avatar: prof.avatar };
+  const user = { id: 'x-' + author.toLowerCase(), username: author, name: '@' + author, avatar: prof.avatar, site: slugOf(d) };
   return Object.assign({ ok: true, handle: author, session: issue(user), user: Object.assign({ ageDays: prof.days, old: prof.old }, user), minAge: min },
     standing(user, slugOf(d)));
 }
@@ -272,7 +275,7 @@ function kvPut(key, id, site, obj) {
 function loadProgress(id, slug) { return kvGet(id + ':' + slug); }
 
 function save(d) {
-  const user = verify(d.session), slug = slugOf(d);
+  const user = verify(d.session, slugOf(d)), slug = slugOf(d);
   if (!slug) throw fail('Bad request.');
   const lock = LockService.getScriptLock(); lock.waitLock(10000);
   try { kvPut(user.id + ':' + slug, user.id, slug, d.progress || {}); } finally { lock.releaseLock(); }
@@ -281,7 +284,7 @@ function save(d) {
 
 // ---------- change the wallet on an application (step 3's "Change wallet") ----------
 function changeWallet(d) {
-  const user = verify(d.session), slug = slugOf(d), conf = siteConfig(slug);
+  const user = verify(d.session, slugOf(d)), slug = slugOf(d), conf = siteConfig(slug);
   if (conf.open === false) throw fail('Applications are closed, so wallets can’t be changed now.');
   const wallet = String(d.wallet || '').trim();
   if (!/^[A-Za-z0-9:._-]{20,120}$/.test(wallet)) throw fail('That wallet address looks wrong.');
@@ -301,7 +304,7 @@ function changeWallet(d) {
 
 // ---------- applications ----------
 function apply(d) {
-  const user = d.session ? verify(d.session) : null;
+  const user = d.session ? verify(d.session, slugOf(d)) : null;
   if (REQUIRE_LOGIN && !user) throw fail('Log in first.', 'discord_reauth');
   const slug = slugOf(d), conf = siteConfig(slug);
   const tabName = clean(d.collection || slug || 'Applications', 60).replace(/[\[\]\*\/\\\?:]/g, '') || 'Applications';
