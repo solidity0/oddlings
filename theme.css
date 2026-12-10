@@ -137,3 +137,5 @@ input:focus,textarea:focus{border-color:var(--accent);box-shadow:none;outline:no
 #play-hint .ph:last-child{border-bottom:0}
 #play-hint .ph b{display:block;font-size:19px;line-height:1.3;margin-bottom:2px}
 @media (max-width:560px){.gi summary{font-size:17px}#play-hint .ph{font-size:14px}#play-hint .ph b{font-size:16px}}
+
+@media (max-width:560px){.dc-top{letter-spacing:.06em;font-size:12px;padding:7px 10px}.brand{font-size:19px;letter-spacing:.08em}}

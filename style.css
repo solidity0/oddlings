@@ -347,3 +347,7 @@ body.tv-lock{overflow:hidden}
 .file-ink-pups .file-sep{opacity:1}
 .file-ink-pups .file-state{display:block;width:max-content;margin-left:auto!important;margin-right:auto!important;border-radius:999px}
 .file-grimkin .file-x{top:30px;right:30px;background:#8dff3d22;color:#8dff3d}
+
+/* top button: a shorter label on phones so it never gets cut off */
+.dc-top .tb-short{display:none}
+@media (max-width:560px){.dc-top .tb-long{display:none}.dc-top .tb-short{display:inline}.dc-top span{max-width:120px}}

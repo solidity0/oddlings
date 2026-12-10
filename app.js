@@ -447,7 +447,7 @@
   }
   function drawTop() {
     if (XL) {
-      topBtn.innerHTML = X_ICON + '<span>' + esc(auth ? '@' + auth.user.username : 'Check my spot') + '</span>';
+      topBtn.innerHTML = X_ICON + (auth ? '<span>' + esc('@' + auth.user.username) + '</span>' : '<span class="tb-long">Check my spot</span><span class="tb-short">My spot</span>');
       topBtn.title = auth ? 'Your spot' : 'Verify your X to apply or check your spot';
       return;
     }
