@@ -17,7 +17,7 @@ The same URL goes into `config.js` on all six sites.
 
 Each row records the time, wallet, X handle, Discord username (game sites), answer, the piece the visitor got (game sites), its traits, the applicant's account ID, **X verified**, **Tasks** and a **Status**. The script rejects an account, wallet or X handle that has already applied to the same collection.
 
-**Telling players where they stand:** pick a value in the **Status** column (dropdown): *Whitelisted*, *Waitlist* or *Not selected*. New rows start as *Under review*. Applicants see their status in **Your spot** at the top of the site whenever they log in, on any device: with Discord on Oddlings and GRIMKIN, with their verified X account on the other four. A **Progress** tab is also created; it keeps each applicant's progress and you can ignore it.
+**Telling players where they stand:** pick a value in the **Status** column (dropdown): *GTD*, *FCFS*, *Waitlist* or *Not selected* (GTD and FCFS show on the applicant's card as "Selected · GTD" / "Selected · FCFS"). New rows start as *Under review*. Applicants see their status in **Your spot** at the top of the site whenever they log in, on any device: with Discord on Oddlings and GRIMKIN, with their verified X account on the other four. A **Progress** tab is also created; it keeps each applicant's progress and you can ignore it.
 
 If you edit the script later, use **Deploy → Manage deployments → Edit → New version**. That keeps the same URL.
 

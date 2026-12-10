@@ -3,7 +3,7 @@
  *
  * Tabs it creates on its own:
  *   <Collection name>  one row per application. Fill in the "Status" column (dropdown) to tell applicants
- *                      where they stand: Whitelisted, Waitlist or Not selected. New rows start as "Under review".
+ *                      where they stand: GTD, FCFS, Waitlist or Not selected. New rows start as "Under review".
  *   Progress           one row per Discord account and site (game progress, X tasks, form draft), plus which
  *                      X account each Discord account linked. You don't need to touch this tab.
  *
@@ -21,7 +21,7 @@
  * Setup steps are in SETUP.md.
  */
 const HEADERS = ['Time', 'Wallet', 'X', 'Discord', 'Answer', 'Piece', 'Piece ID', 'Traits', 'Page', 'Account ID', 'X verified', 'Tasks', 'Status', 'Game progress'];
-const STATUSES = ['Under review', 'Whitelisted', 'Waitlist', 'Not selected'];
+const STATUSES = ['Under review', 'GTD', 'FCFS', 'Waitlist', 'Not selected', 'Whitelisted'];
 // true: applications must come from a logged-in applicant (Discord on the game sites, verified X on the others).
 // Set to false only if you don't set up Discord login for the game sites.
 const REQUIRE_LOGIN = true;
@@ -81,7 +81,7 @@ function discordGet(token, path) {
   return { status: res.getResponseCode(), body: (() => { try { return JSON.parse(res.getContentText()); } catch (e) { return {}; } })() };
 }
 const validToken = (t) => /^[\w.-]{20,200}$/.test(String(t || ''));
-const ageDays = (id) => (Date.now() - (Number(BigInt(id) >> 22n) + 1420070400000)) / 86400000;
+const ageDays = (id) => (Date.now() - (Number(BigInt(id) >> BigInt(22)) + 1420070400000)) / 86400000;
 
 /** Is the token's owner in the server, past the rules screen, and holding one of the roles? */
 function memberCheck(token, conf) {
@@ -213,8 +213,8 @@ function xProfile(tweetId, author) {
     out.avatar = String(u.profile_image_url_https || '').replace('_normal.', '_bigger.');
     const id = BigInt(String(u.id_str || '0'));
     // account IDs since 2013 carry their creation time; older accounts have short IDs and are years old anyway
-    if (id > 1000000000000000n) out.days = Math.floor((Date.now() - Number((id >> 22n) + 1288834974657n)) / 86400000);
-    else if (id > 0n) out.old = true;
+    if (id > BigInt("1000000000000000")) out.days = Math.floor((Date.now() - Number((id >> BigInt(22)) + BigInt("1288834974657"))) / 86400000);
+    else if (id > BigInt(0)) out.old = true;
   } catch (e) { /* keep the login working without the extras */ }
   return out;
 }

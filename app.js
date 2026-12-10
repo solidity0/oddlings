@@ -381,6 +381,8 @@
 
   const STATUS = {
     'Whitelisted': ['good', "You're on the list", 'Your wallet is whitelisted. See you at mint.'],
+    'GTD': ['good', 'Selected: GTD phase', 'Your wallet is whitelisted for the GTD phase: a guaranteed mint. See you at mint.'],
+    'FCFS': ['good', 'Selected: FCFS phase', 'Your wallet is whitelisted for the FCFS phase: first come, first served, so mint early.'],
     'Waitlist': ['wait', 'Waitlist', "You're next in line if a spot opens up."],
     'Not selected': ['bad', 'Not selected this time', (XL ? 'Thanks for applying. Keep an eye on our X for the next round.' : 'Thanks for playing. Keep an eye on our Discord for the next round.')],
     'Under review': ['wait', 'Under review', cfg.resultsDate ? 'Results come out ' + cfg.resultsDate + '. Log in here any time to check.' : 'Log in here any time to check. Your status updates as soon as the list is out.']
@@ -631,6 +633,8 @@
   const BADGE = {
     'Under review': ['wait', 'PENDING', 'Submitted! Your wallet is in the queue for review.', 'Wallet saved. You’re in the queue.'],
     'Whitelisted': ['good', 'WHITELISTED', 'You made the list. See you at mint.', 'You’re on the list!'],
+    'GTD': ['good', 'GTD', 'Selected for the GTD phase: a guaranteed mint.', 'You’re in: GTD phase!'],
+    'FCFS': ['good', 'FCFS', 'Selected for the FCFS phase: first come, first served.', 'You’re in: FCFS phase!'],
     'Waitlist': ['wait', 'WAITLIST', 'You’re next in line if a spot opens up.', 'Wallet saved. You’re on the waitlist.'],
     'Not selected': ['bad', 'NOT SELECTED', 'Thanks for applying. Keep an eye on our X for the next round.', 'Not selected this time.']
   };
@@ -973,7 +977,7 @@
     'ink-pups': { head: 'Adoption certificate', band: 'Good-human level', stamp: 'Pup adoption office', sep: '🐾 🐾 🐾',
       rows: [['Adopter', 'name'], ['Status', 'status'], ['Pup', 'char'], ['Wallet', 'wallet'], ['X account', 'age'], ['Applied', 'filed']] }
   };
-  const FILE_STATUS = { 'Under review': ['wait', 'In progress'], 'Whitelisted': ['good', 'Whitelisted'], 'Waitlist': ['wait', 'Waitlist'], 'Not selected': ['bad', 'Not selected'] };
+  const FILE_STATUS = { 'Under review': ['wait', 'In progress'], 'Whitelisted': ['good', 'Whitelisted'], 'GTD': ['good', 'Selected · GTD'], 'FCFS': ['good', 'Selected · FCFS'], 'Waitlist': ['wait', 'Waitlist'], 'Not selected': ['bad', 'Not selected'] };
   let fileBox = null;
   function openFile() {
     if (!auth) { const t = $('#tasks'); if (t && !t.hidden) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
