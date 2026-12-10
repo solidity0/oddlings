@@ -34,16 +34,26 @@
   let piece = null;
 
   // ---------- the trait viewer: tap any character on any site to see it big with its traits ----------
-  let tvList = [], tvCur = 0, tvBox = null;
+  let tvList = [], tvCur = 0, tvBox = null, tvPick = null;
+  // rarity of a trait: the piece's own, else looked up in the site generator's trait table
+  function rarityOf(p, k, v) {
+    const r = (p.rarity || {})[k]; if (r) return typeof r === 'string' ? r : r.rarity || '';
+    const G = WL.gen, list = G && G.TRAITS && G.TRAITS[k];
+    if (Array.isArray(list)) { const t = list.find((x) => x && (x.id === v || x.name === v)); if (t && t.rarity) return t.rarity; }
+    return '';
+  }
   function tvBuild() {
     tvBox = el('div', 'tv'); tvBox.hidden = true;
     tvBox.innerHTML = '<div class="tv-card" role="dialog" aria-modal="true"><button class="tv-x" type="button" aria-label="Close">×</button>'
       + '<div class="tv-art" role="img"></div><div class="tv-info"><h3 class="tv-name"></h3><p class="tv-sub"></p><ul class="tv-traits"></ul>'
+      + '<p class="tv-legend">How often each trait appears in the collection: <b class="r common">Common</b> · <b class="r uncommon">Uncommon</b> · <b class="r rare">Rare</b> · <b class="r legendary">Legendary</b></p>'
+      + '<button type="button" class="btn primary tv-pick" hidden>Choose this one</button>'
       + '<div class="tv-nav"><button type="button" class="btn ghost tv-prev">← Prev</button><button type="button" class="btn ghost tv-next">Next →</button></div></div></div>';
     document.body.appendChild(tvBox);
     tvBox.querySelector('.tv-x').onclick = tvClose;
     tvBox.querySelector('.tv-prev').onclick = () => tvShow(tvCur - 1);
     tvBox.querySelector('.tv-next').onclick = () => tvShow(tvCur + 1);
+    tvBox.querySelector('.tv-pick').onclick = () => { const p = tvList[tvCur]; tvClose(); if (tvPick) tvPick(p); };
     tvBox.addEventListener('click', (e) => { if (e.target === tvBox) tvClose(); });
     document.addEventListener('keydown', (e) => {
       if (tvBox.hidden) return;
@@ -61,19 +71,43 @@
     const ul = tvBox.querySelector('.tv-traits'); ul.innerHTML = '';
     Object.entries(p.traits || {}).forEach(([k, v]) => {
       if (v == null || v === '' || typeof v === 'object') return;
-      const li = el('li', '', '<span class="k"></span><span class="v"></span><span class="r"></span>'), r = (p.rarity || {})[k] || '';
+      const li = el('li', '', '<span class="k"></span><span class="v"></span><span class="r"></span>'), r = String(rarityOf(p, k, v)).toLowerCase();
       li.children[0].textContent = pretty(k.replace(/([a-z])([A-Z])/g, '$1 $2'));
       li.children[1].textContent = pretty(v);
-      li.children[2].textContent = r && r !== 'common' ? r : ''; li.children[2].className = 'r ' + r;
+      li.children[2].textContent = r; li.children[2].className = 'r ' + r;
       ul.appendChild(li);
     });
     tvBox.querySelector('.tv-nav').hidden = tvList.length < 2;
+    tvBox.querySelector('.tv-legend').hidden = !ul.querySelector('.r:not(:empty)');
+    tvBox.querySelector('.tv-pick').hidden = !tvPick;
+    tvBox.querySelector('.tv-pick').textContent = piece && piece.id === p.id ? '✓ Your character' : 'Choose this one';
   }
-  function viewTraits(list, i) {
+  function viewTraits(list, i, pick) {
     if (!tvBox) tvBuild();
+    tvPick = pick || null;
     tvList = list.filter(Boolean); if (!tvList.length) return;
     tvShow(i || 0); tvBox.hidden = false; document.body.classList.add('tv-lock');
     tvBox.querySelector('.tv-x').focus();
+  }
+  // a fresh set of the site's characters to choose from (each hero script provides WL.pool)
+  function changeCharacter() {
+    if (typeof WL.pool !== 'function') return;
+    const list = WL.pool(12); if (piece) list.unshift(Object.assign({ sub: 'Your character now' }, piece));
+    viewTraits(list, piece ? 1 : 0, choosePiece);
+  }
+  async function choosePiece(p) {
+    const keep = { name: p.name, id: p.id || '', svg: p.svg, svgStatic: p.svgStatic || '', traits: p.traits || {}, rarity: p.rarity || null };
+    if (GAME) done(keep, { keepPlaying: true, changed: true });
+    else { piece = keep; saveProgress({ piece: keep }); }
+    toast('Character chosen: ' + p.name);
+    const a = standing.application;
+    if (a && auth && cfg.sheetEndpoint) {
+      try {
+        const out = await call({ action: 'piece', session: auth.session, piece: keep.name, pieceId: keep.id, traits: JSON.stringify(keep.traits) });
+        if (out.ok && out.application) standing.application = out.application;
+      } catch (e) { /* the sheet updates next time */ }
+    }
+    drawAll();
   }
   function tvClose() { tvBox.hidden = true; document.body.classList.remove('tv-lock'); }
   // make an element open the viewer (keyboard too); get() returns [list, index] at tap time
@@ -95,16 +129,17 @@
     $('#pass-name').textContent = p.name;
     $('#pass-traits').innerHTML = '';
     const pa = $('.pass-art');
-    if (!pa.dataset.tv) { pa.dataset.tv = 1; tappable(pa, () => [[{ name: piece.name, svg: piece.svg, traits: piece.traits, rarity: piece.rarity }], 0]); }
+    if (!pa.dataset.tv) { pa.dataset.tv = 1; tappable(pa, () => [[piece], 0]); }
+    if (!$('#change-char') && $('#save-png')) { const b = el('button', 'btn ghost', 'Change character'); b.id = 'change-char'; b.type = 'button'; b.onclick = changeCharacter; $('#save-png').after(b); }
     $('#pass').hidden = false;
     fitArt();
     if (STEPS) { $('#tasks').hidden = false; drawAll(); } else $('#apply').hidden = false; // the application only appears once the game is passed
-    if (!opts.keepPlaying) lockGame();
+    if (!opts.keepPlaying || (opts.changed && WL.locked)) lockGame();
     if (!STEPS) $('#apply').classList.remove('locked');
     $('.pass-art').classList.remove('pop'); void $('.pass-art').offsetWidth; $('.pass-art').classList.add('pop');
     if (!opts.restored) {
       if (!opts.keepPlaying) setTimeout(() => $('#pass').scrollIntoView({ behavior: 'smooth', block: 'start' }), 350);
-      saveProgress({ passed: true, piece: { name: p.name, id: p.id || '', svg: p.svg, svgStatic: p.svgStatic && p.svgStatic !== p.svg ? p.svgStatic : '', traits: p.traits || {} } });
+      saveProgress({ passed: true, piece: { name: p.name, id: p.id || '', svg: p.svg, svgStatic: p.svgStatic && p.svgStatic !== p.svg ? p.svgStatic : '', traits: p.traits || {}, rarity: p.rarity || null } });
     }
   }
 
@@ -118,7 +153,14 @@
     WL.locked = true;
     const t = LOCK_TEXT[cfg.slug] || ['Passed', 'You passed. Your character is below.', 'See my character'];
     const r = $('#replay'); if (r) r.hidden = true;
-    document.querySelectorAll('a[href="#play"]').forEach((a) => { a.href = '#pass'; a.textContent = t[2]; });
+    document.querySelectorAll('a[href="#play"]').forEach((a) => {
+      a.href = '#pass'; a.textContent = t[2];
+      if (WL.playForFun && a.closest('.hero-copy') && !a.parentNode.querySelector('.hero-replay')) {
+        const b = el('button', 'btn ghost hero-replay', 'Play again'); b.type = 'button';
+        b.onclick = () => { unseal(); WL.playForFun(); $('#play').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+        a.after(b);
+      }
+    });
     const put = () => {
       if (stage.querySelector('.stage-done')) return;
       const d = el('div', 'stage-done', '<p class="big"></p><p class="muted"></p><button class="btn primary" type="button"></button>');
@@ -652,6 +694,17 @@
       line(c2, 'fine', 'X doesn’t let sites see follows, likes or reposts, so accounts are checked before the snapshot.');
     }
 
+    // the chosen character (every site): game sites earn one, the others pick a favourite. It can be changed any time.
+    const charRow = (box) => {
+      if (typeof WL.pool !== 'function' || (GAME && !piece)) return;
+      const r = row(box);
+      if (piece) {
+        const chip = el('span', 'st-chip st-char', '<img alt=""><span></span>'); chip.firstChild.src = svgUrl(piece.svg); chip.lastChild.textContent = piece.name;
+        tappable(chip, () => [[piece], 0]); r.appendChild(chip);
+        btn(r, 'Change character', 'ghost', changeCharacter);
+      } else btn(r, 'Pick your favourite character', 'ghost', changeCharacter);
+    };
+
     // 3 · Submit the wallet
     const c3 = step(3, 'Submit your ' + (cfg.walletLabel ? cfg.walletLabel + ' ' : '') + 'wallet', a ? 'ok' : signed && joinOk && passed ? 'on' : 'off');
     if (a) {
@@ -667,11 +720,13 @@
         if (cfg.open !== false) btn(r, 'Change wallet', 'ghost', () => { req.editWallet = true; drawAll(); });
       }
       line(c3, '', S[2]);
+      charRow(c3);
       const box = el('div', 'st-done ' + S[0], '<span class="st-tick"></span><span></span>');
       box.firstChild.textContent = S[0] === 'bad' ? '✕' : '✓'; box.lastChild.textContent = S[3]; c3.appendChild(box);
     } else if (!passed) line(c3, '', 'Pass the game first. This step opens when you do.');
     else if (!signed || !joinOk) line(c3, '', 'Finish steps 1 and 2 first.');
     else {
+      charRow(c3);
       c3.appendChild(form);
       if (!cfg.sheetEndpoint) line(c3, 'fine', 'Applications open soon. You can submit once they do.');
     }
@@ -696,6 +751,7 @@
   function restore() {
     const d = progress.draft || {};
     ['wallet', 'x', 'answer'].forEach((k) => { if (d[k] && !form.elements[k].value) form.elements[k].value = d[k]; });
+    if (!GAME && progress.piece && !piece) piece = progress.piece;
     if (GAME && progress.passed && progress.piece && !piece) {
       try { done(progress.piece, { restored: true }); } catch (e) { /* old save from an older build */ }
     }
@@ -799,6 +855,8 @@
   }
   function reportProgress(text) { gameProgress = String(text || ''); showProgress(); saveProgress({ hunt: gameProgress }); }
   showProgress();
-  window.WL = { cfg, done, viewTraits, tappable, progress: reportProgress, addReplay, unseal,
+  // the character art loads after this file: redraw the steps once it's there so the character picker shows
+  addEventListener('load', () => { if (STEPS) drawAll(); });
+  window.WL = { cfg, done, viewTraits, tappable, changeCharacter, current: () => piece, progress: reportProgress, addReplay, unseal,
     saveGame: (g) => saveProgress({ game: g ? Object.assign({}, g, { at: Date.now() }) : null }), savedGame: () => progress.game || null, toast, svgUrl, pretty, rnd, el, stage: $('#stage'), hint: $('#play-hint'), onReplay: null };
 })();

@@ -41,6 +41,7 @@ function doPost(e) {
     if (d.action === 'xcode') return reply(xcode(d));
     if (d.action === 'xverify') return reply(xverify(d));
     if (d.action === 'wallet') return reply(changeWallet(d));
+    if (d.action === 'piece') return reply(changePiece(d));
     return reply(apply(d));
   } catch (err) {
     if (err && err.public) return reply({ ok: false, error: err.message, code: err.code || '' });
@@ -298,6 +299,20 @@ function changeWallet(d) {
     if (mine < 0) throw fail('Apply first.');
     rows.forEach((r, i) => { if (i !== mine && plain(r[1]).toLowerCase() === w) throw fail('This wallet is already on another application.'); });
     sh.getRange(mine + 2, 2).setValue(clean(wallet, 120));
+  } finally { lock.releaseLock(); }
+  return { ok: true, application: findApplication(user.id, slug) };
+}
+
+// ---------- change the chosen character on an application ----------
+function changePiece(d) {
+  const user = verify(d.session, slugOf(d)), slug = slugOf(d), sh = tabFor(slug);
+  if (!sh || sh.getLastRow() < 2) throw fail('Apply first.');
+  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    const ids = sh.getRange(2, 10, sh.getLastRow() - 1, 1).getValues();
+    const i = ids.findIndex((r) => plain(r[0]) === user.id);
+    if (i < 0) throw fail('Apply first.');
+    sh.getRange(i + 2, 6, 1, 3).setValues([[clean(d.piece, 80), clean(d.pieceId, 80), clean(d.traits, 2000)]]);
   } finally { lock.releaseLock(); }
   return { ok: true, application: findApplication(user.id, slug) };
 }

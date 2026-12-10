@@ -247,3 +247,10 @@ body.tv-lock{overflow:hidden}
 .tv-traits .r.uncommon{color:#4fc3f7}.tv-traits .r.rare{color:#b388ff}.tv-traits .r.legendary,.tv-traits .r.epic{color:#f7931a}
 .tv-nav{display:flex;gap:8px;margin-top:auto}.tv-nav[hidden]{display:none}.tv-nav .btn{flex:1;min-height:40px}
 @media (max-width:640px){.tv{padding:0;align-items:stretch}.tv-card{grid-template-columns:1fr;border-radius:0;max-height:none;height:100%;width:100%;padding:16px 14px}.tv-art{width:min(100%,46dvh);justify-self:center}}
+
+.tv-traits .r{color:#9a9a9a}.tv-traits .r.common{color:#9aa39a}
+.tv-legend{margin:0;font-size:12px;opacity:.75}.tv-legend .r{font:700 11px/1 ui-monospace,Menlo,Consolas,monospace;text-transform:uppercase}
+.tv-legend .r.common{color:#9aa39a}.tv-legend .r.uncommon{color:#4fc3f7}.tv-legend .r.rare{color:#b388ff}.tv-legend .r.legendary{color:#f7931a}
+.tv-pick{min-height:44px}
+.st-char img{border-radius:8px}
+.hero-replay{margin-left:10px}

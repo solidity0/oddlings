@@ -11,6 +11,9 @@
     c.append(img, label, time); art.appendChild(c); WL.tappable(c, () => [items, i]);
     return { c, img, time };
   });
+  WL.gen = G;
+  WL.pool = (n) => Array.from({ length: n }, () => { const idx = 1 + (WL.rnd() % 4000), p = G.generatePiece(idx, seed, 'any', { animate: true }), still = G.generatePiece(idx, seed, 'any', { animate: false });
+    return { name: G.characterName(idx, seed), sub: 'Patient #' + String(idx).padStart(4, '0'), id: seed + ':' + idx, svg: p.svg, svgStatic: still.svg, traits: p.traits, rarity: p.rarity }; });
   const move = (k) => { const s = 0.7 + Math.random() * 0.5; k.img.style.transform = `translate(${(Math.random() - 0.5) * 50}%,${(s - 0.7) * 30}%) scale(${s})`; };
   cams.forEach(move);
   setInterval(() => {

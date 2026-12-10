@@ -155,7 +155,10 @@
 
   function win() {
     playing = false; sfx('monitor', { vol: 0.14 }); sfx('charge', { vol: 0.12 });
-    const b = end('<p class="big">6:00 AM. You made it.</p><p class="muted">Every patient stayed in the ward. Tap one file to take it home. It opens your whitelist application.</p><div class="nw-files"></div>');
+    const b = end(fun ? '<p class="big">6:00 AM. You made it again.</p><p class="muted">Your application is safe. Keep your patient file, or tap one of these to swap it.</p><div class="nw-files"></div><button class="btn ghost nw-keep" type="button">Keep my file</button>'
+      : '<p class="big">6:00 AM. You made it.</p><p class="muted">Every patient stayed in the ward. Tap one file to take it home. It opens your whitelist application.</p><div class="nw-files"></div>');
+    const keepBtn = b.querySelector('.nw-keep');
+    if (keepBtn) keepBtn.onclick = () => { fun = false; b.remove(); WL.done(WL.current(), { restored: true }); };
     const wrap = b.querySelector('.nw-files');
     feeds.forEach((f, i) => {
       const btn = el('button', 'nw-file'); btn.type = 'button';
@@ -165,7 +168,8 @@
       btn.querySelector('span').textContent = 'Patient #' + String(f.index).padStart(4, '0') + ' · Room ' + (130 + i);
       btn.onclick = () => {
         const still = G.generatePiece(f.index, seed, 'any', { animate: false });
-        done({ name: G.characterName(f.index, seed), id: seed + ':' + f.index, svg: f.p.svg, svgStatic: still.svg, traits: f.p.traits });
+        done({ name: G.characterName(f.index, seed), id: seed + ':' + f.index, svg: f.p.svg, svgStatic: still.svg, traits: f.p.traits, rarity: f.p.rarity });
+        if (fun) { fun = false; b.remove(); WL.toast('Patient file swapped'); }
       };
       wrap.appendChild(btn);
     });
@@ -177,5 +181,8 @@
     b.querySelector('button').onclick = () => { b.remove(); playing = true; t0 = performance.now(); last = 0; nextGlitch = t0 + 1500; };
   }
   WL.onReplay = start;
+  // after passing: replay for fun. The passed game, chosen file and application all stay.
+  let fun = false;
+  WL.playForFun = () => { fun = true; start(); };
   requestAnimationFrame(() => { start(); requestAnimationFrame(frame); });
 })();
