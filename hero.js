@@ -2,11 +2,13 @@
    and when the picture comes back the patient has moved. */
 (function () {
   const G = window.InkGen, art = document.getElementById('hero-art'), seed = WL.rnd() % 1000000;
+  const items = [];
   const cams = [0, 1, 2, 3].map((i) => {
     const p = G.generatePiece(21 + i * 13, seed, 'any', { animate: true });
+    items.push({ name: 'Patient #' + p.index, sub: 'CAM 0' + (i + 1), svg: p.svg, traits: p.traits, rarity: p.rarity });
     const c = WL.el('div', 'cctv'); const img = WL.el('img'); img.alt = ''; img.src = WL.svgUrl(p.svg);
     const label = WL.el('span'); label.textContent = 'CAM 0' + (i + 1); const time = WL.el('time');
-    c.append(img, label, time); art.appendChild(c);
+    c.append(img, label, time); art.appendChild(c); WL.tappable(c, () => [items, i]);
     return { c, img, time };
   });
   const move = (k) => { const s = 0.7 + Math.random() * 0.5; k.img.style.transform = `translate(${(Math.random() - 0.5) * 50}%,${(s - 0.7) * 30}%) scale(${s})`; };

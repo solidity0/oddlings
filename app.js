@@ -33,6 +33,58 @@
 
   let piece = null;
 
+  // ---------- the trait viewer: tap any character on any site to see it big with its traits ----------
+  let tvList = [], tvCur = 0, tvBox = null;
+  function tvBuild() {
+    tvBox = el('div', 'tv'); tvBox.hidden = true;
+    tvBox.innerHTML = '<div class="tv-card" role="dialog" aria-modal="true"><button class="tv-x" type="button" aria-label="Close">×</button>'
+      + '<div class="tv-art" role="img"></div><div class="tv-info"><h3 class="tv-name"></h3><p class="tv-sub"></p><ul class="tv-traits"></ul>'
+      + '<div class="tv-nav"><button type="button" class="btn ghost tv-prev">← Prev</button><button type="button" class="btn ghost tv-next">Next →</button></div></div></div>';
+    document.body.appendChild(tvBox);
+    tvBox.querySelector('.tv-x').onclick = tvClose;
+    tvBox.querySelector('.tv-prev').onclick = () => tvShow(tvCur - 1);
+    tvBox.querySelector('.tv-next').onclick = () => tvShow(tvCur + 1);
+    tvBox.addEventListener('click', (e) => { if (e.target === tvBox) tvClose(); });
+    document.addEventListener('keydown', (e) => {
+      if (tvBox.hidden) return;
+      if (e.key === 'Escape') tvClose(); else if (e.key === 'ArrowLeft') tvShow(tvCur - 1); else if (e.key === 'ArrowRight') tvShow(tvCur + 1);
+    });
+  }
+  function tvShow(i) {
+    tvCur = (i + tvList.length) % tvList.length;
+    const p = tvList[tvCur], art = tvBox.querySelector('.tv-art');
+    // drawn straight into the page so it animates on phones too
+    art.innerHTML = p.svg || '';
+    const sv = art.querySelector('svg'); if (sv) { sv.removeAttribute('width'); sv.removeAttribute('height'); sv.setAttribute('preserveAspectRatio', 'xMidYMid meet'); }
+    tvBox.querySelector('.tv-name').textContent = p.name || '';
+    tvBox.querySelector('.tv-sub').textContent = p.sub || '';
+    const ul = tvBox.querySelector('.tv-traits'); ul.innerHTML = '';
+    Object.entries(p.traits || {}).forEach(([k, v]) => {
+      if (v == null || v === '' || typeof v === 'object') return;
+      const li = el('li', '', '<span class="k"></span><span class="v"></span><span class="r"></span>'), r = (p.rarity || {})[k] || '';
+      li.children[0].textContent = pretty(k.replace(/([a-z])([A-Z])/g, '$1 $2'));
+      li.children[1].textContent = pretty(v);
+      li.children[2].textContent = r && r !== 'common' ? r : ''; li.children[2].className = 'r ' + r;
+      ul.appendChild(li);
+    });
+    tvBox.querySelector('.tv-nav').hidden = tvList.length < 2;
+  }
+  function viewTraits(list, i) {
+    if (!tvBox) tvBuild();
+    tvList = list.filter(Boolean); if (!tvList.length) return;
+    tvShow(i || 0); tvBox.hidden = false; document.body.classList.add('tv-lock');
+    tvBox.querySelector('.tv-x').focus();
+  }
+  function tvClose() { tvBox.hidden = true; document.body.classList.remove('tv-lock'); }
+  // make an element open the viewer (keyboard too); get() returns [list, index] at tap time
+  function tappable(node, get) {
+    node.classList.add('tv-tap'); node.setAttribute('role', 'button'); node.tabIndex = 0;
+    if (!node.title) node.title = 'See traits';
+    const go = () => { const [l, i] = get(); viewTraits(l, i); };
+    node.addEventListener('click', go);
+    node.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+  }
+
   function done(p, opts) {
     opts = opts || {};
     piece = p;
@@ -41,13 +93,9 @@
     freeUrls();
     $('#pass-img').src = svgUrl(p.svg);
     $('#pass-name').textContent = p.name;
-    const list = $('#pass-traits'); list.innerHTML = '';
-    Object.entries(p.traits || {}).slice(0, 12).forEach(([k, v]) => {
-      if (v == null || v === '' || v === 'none') return;
-      const li = el('li'); li.innerHTML = '<b></b><span></span>';
-      li.firstChild.textContent = pretty(k.replace(/([a-z])([A-Z])/g, '$1 $2')); li.lastChild.textContent = pretty(v);
-      list.appendChild(li);
-    });
+    $('#pass-traits').innerHTML = '';
+    const pa = $('.pass-art');
+    if (!pa.dataset.tv) { pa.dataset.tv = 1; tappable(pa, () => [[{ name: piece.name, svg: piece.svg, traits: piece.traits, rarity: piece.rarity }], 0]); }
     $('#pass').hidden = false;
     fitArt();
     if (STEPS) { $('#tasks').hidden = false; drawAll(); } else $('#apply').hidden = false; // the application only appears once the game is passed
@@ -751,6 +799,6 @@
   }
   function reportProgress(text) { gameProgress = String(text || ''); showProgress(); saveProgress({ hunt: gameProgress }); }
   showProgress();
-  window.WL = { cfg, done, progress: reportProgress, addReplay, unseal,
+  window.WL = { cfg, done, viewTraits, tappable, progress: reportProgress, addReplay, unseal,
     saveGame: (g) => saveProgress({ game: g ? Object.assign({}, g, { at: Date.now() }) : null }), savedGame: () => progress.game || null, toast, svgUrl, pretty, rnd, el, stage: $('#stage'), hint: $('#play-hint'), onReplay: null };
 })();
