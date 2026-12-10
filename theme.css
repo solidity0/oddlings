@@ -117,3 +117,12 @@ input:focus,textarea:focus{border-color:var(--accent);box-shadow:none;outline:no
 @media(min-width:900px){.hero h1{font-size:clamp(48px,6.4vw,86px)}}
 
 #play-hint .ph{display:block;margin:0 0 .35em;text-align:justify;text-align-last:left;hyphens:none}#play-hint b{color:var(--accent)}
+
+/* game info drop-down */
+.gi{margin:0 0 14px;border:1px solid #1b1a1733;background:#1b1a170a}
+.gi summary{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;cursor:pointer;list-style:none;font-weight:700;letter-spacing:.14em;text-transform:uppercase;font-size:14px;color:var(--accent)}
+.gi summary::-webkit-details-marker{display:none}
+.gi summary i{width:10px;height:10px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);transition:transform .2s;margin-top:-4px}
+.gi[open] summary i{transform:rotate(-135deg);margin-top:4px}
+.gi #play-hint{margin:0;padding:0 14px 12px}
+#play-hint .ph{text-align:left;text-align-last:left}

@@ -69,6 +69,12 @@
     .nw-file s{position:absolute;right:6px;top:10px;text-decoration:none;border:2px solid #c1121f;color:#c1121f;font-weight:700;font-size:10px;padding:2px 4px;transform:rotate(8deg);letter-spacing:.1em;text-transform:uppercase;background:#e9e4d8cc}
     @media(max-width:560px){.nw-files{grid-template-columns:repeat(2,minmax(0,150px))}.nw-hud{font-size:10px}.nw-clock{font-size:15px}.nw-charge{width:44px}}`));
 
+  // the game info folds away under a "Game info" bar; tap to open it
+  (function () {
+    const hint = document.getElementById('play-hint'); if (!hint || hint.closest('.gi')) return;
+    const d = el('details', 'gi'); d.innerHTML = '<summary><span>Game info</span><i aria-hidden="true"></i></summary>';
+    hint.before(d); d.appendChild(hint);
+  })();
   stage.style.height = 'min(78vh,620px)';
   const scene = el('div', 'nw');
   scene.innerHTML = '<div class="nw-hud"><span class="nw-shift"></span><span class="nw-clock">12:00 AM</span><span>Flash <span class="nw-charge"><i></i></span></span><span class="nw-alarm">False alarms <b>0</b> / ' + ALARMS + '</span></div><div class="nw-grid"></div>';
