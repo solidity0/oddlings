@@ -29,7 +29,7 @@ All six sites now sign applicants in with X (step 3), so you don't need a Discor
 
 Every site has the same three steps. On Oddlings and GRIMKIN they appear under the game once it's passed; on the other four they're right on the page.
 
-1. **Sign in with X.** Applicants post a one-time code from their X account and paste the link. The script reads the post back through X's public embed (no X API key needed), then shows their profile picture and checks the account is at least `minXAgeDays` old. This is also their login: they come back any time and see their status. X doesn't share follower counts this way, so there's no follower check.
+1. **Post about the collection on X.** Applicants enter their handle, get a ready-made post about the collection (ending with their personal code), post it with one tap and paste the link back. The script reads the post back through X's public embed (no X API key needed), then shows their profile picture and checks the account is at least `minXAgeDays` old. This is also their login: they come back any time and see their status. X doesn't share follower counts this way, so there's no follower check.
 2. **Follow, like and repost.** Follow your collection's X account, then like and repost each pinned post. Each button turns into a ✓ once used.
 3. **Submit your wallet.** After sending, they see their wallet with a status badge (PENDING, WHITELISTED, WAITLIST or NOT SELECTED, from the **Status** column in your sheet) and a **Change wallet** button. Changing it updates the **Wallet** cell on their row.
 
@@ -40,6 +40,7 @@ Set these in each site's [`config.js`](config.js). The Apps Script reads the sam
 | `xHandle` | Your collection's X account, like `'driftersnft'` |
 | `pinnedPosts` | Links to the posts to like and repost: `['https://x.com/driftersnft/status/1234567890']`. On X, open the post → **Share** → **Copy link** |
 | `minXAgeDays` | Youngest X account allowed to apply, in days. `30` by default; `0` turns the check off |
+| `postText` | Optional: your own words for the step 1 post. The site link, your announcement, your @handle, a #hashtag and the applicant's code are added after it automatically |
 | `walletLabel` | Optional word for step 3: `'Ordinals'` shows "Submit your Ordinals wallet" |
 
 Until `xHandle` or `pinnedPosts` is set, step 2 says the account and announcement go up soon, and step 3 stays locked.

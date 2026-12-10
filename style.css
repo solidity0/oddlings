@@ -224,3 +224,5 @@ body{overflow-x:clip}
 .st-done.bad .st-tick{background:#ed4245}
 .st-c #apply-form{display:grid;gap:10px;margin:0;max-width:none}
 .st-c #apply-form .btn{justify-self:start}
+.st-post{white-space:pre-wrap;word-break:break-word;font-size:14px;line-height:1.45;padding:12px 14px;border-radius:12px;border:1px dashed color-mix(in srgb,currentColor 35%,transparent);background:color-mix(in srgb,currentColor 5%,transparent)}
+.st-link{appearance:none;background:none;border:0;padding:0;font:inherit;color:var(--accent);text-decoration:underline;cursor:pointer}

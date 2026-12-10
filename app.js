@@ -514,6 +514,13 @@
     'Waitlist': ['wait', 'WAITLIST', 'You’re next in line if a spot opens up.', 'Wallet saved. You’re on the waitlist.'],
     'Not selected': ['bad', 'NOT SELECTED', 'Thanks for applying. Keep an eye on our X for the next round.', 'Not selected this time.']
   };
+  // the sign-in post: the collection's own words (config postText) or a default, plus the site, the announcement and the code
+  function postText(code) {
+    const site = location.origin + location.pathname.replace(/index\.html$/, '');
+    const tag = '#' + String(cfg.name || '').replace(/[^A-Za-z0-9]/g, '');
+    const body = cfg.postText || (cfg.name + ' whitelist is open and I’m going for a spot 👀' + (GAME ? ' Play the game and apply here:' : ' Apply here:'));
+    return body + '\n\n' + site + (posts[0] ? '\n' + posts[0].url : '') + '\n\n' + (cfg.xHandle ? '@' + String(cfg.xHandle).replace(/^@/, '') + ' ' : '') + tag + ' ' + code;
+  }
   const shortW = (w) => (w.length > 20 ? w.slice(0, 11) + '…' + w.slice(-6) : w);
   async function saveWallet() {
     const inp = $('#st-wallet-new'), w = String(inp ? inp.value : '').trim();
@@ -550,7 +557,8 @@
     const err = (box, text) => { if (text) { const e = el('small', 'req-err'); e.textContent = text; box.appendChild(e); } };
 
     // 1 · Sign in with X
-    const c1 = step(1, 'Sign in with X', signed ? 'ok' : 'on');
+    // signing in is a post about the collection: it spreads the word, and the code at the end proves the account is theirs
+    const c1 = step(1, signed ? 'Signed in with X' : 'Post about ' + (cfg.name || 'us') + ' on X', signed ? 'ok' : 'on');
     if (signed) {
       const r = row(c1), chip = el('span', 'st-chip', '<img alt=""><span></span>');
       chip.firstChild.src = avatar(auth.user); chip.lastChild.textContent = '@' + auth.user.username; r.appendChild(chip);
@@ -561,17 +569,19 @@
     } else {
       const x = progress.x || {};
       if (req.xCode && x.handle) {
-        const h = line(c1, '', ''); h.innerHTML = 'Post this code from <b></b>, then paste the link to your post.'; h.querySelector('b').textContent = '@' + x.handle;
-        const r = row(c1), code = el('code', 'rq-code'); code.textContent = req.xCode; r.appendChild(code);
-        const text = 'Applying for the ' + (cfg.name || '') + ' whitelist ' + req.xCode + (posts[0] ? ' ' + posts[0].url : ' ' + location.href.split('#')[0]);
+        const text = postText(req.xCode);
+        const h = line(c1, '', ''); h.innerHTML = '<b>1.</b> Post this from <b></b>. <b>2.</b> Paste the link to your post below.'; h.querySelectorAll('b')[1].textContent = '@' + x.handle;
+        const pv = el('div', 'st-post'); pv.textContent = text; c1.appendChild(pv);
+        const r = row(c1);
         link(r, 'Post it on X', 'https://x.com/intent/post?text=' + encodeURIComponent(text), 'primary');
-        const r2 = row(c1), inp = el('input', 'rq-input'); inp.id = 'rq-xu'; inp.placeholder = 'https://x.com/you/status/…'; inp.value = req.tweet; inp.autocomplete = 'off'; r2.appendChild(inp);
-        btn(r2, req.xBusy ? 'Checking…' : 'Verify', 'primary', verifyX).disabled = req.xBusy;
-        btn(r2, 'Use another handle', 'ghost', () => { req.xCode = ''; req.xErr = ''; drawAll(); });
+        btn(r, 'Copy text', 'ghost', () => { navigator.clipboard && navigator.clipboard.writeText(text).then(() => toast('Copied. Paste it into a new post on X.')); });
+        const r2 = row(c1), inp = el('input', 'rq-input'); inp.id = 'rq-xu'; inp.placeholder = 'Paste your post link: https://x.com/you/status/…'; inp.value = req.tweet; inp.autocomplete = 'off'; r2.appendChild(inp);
+        btn(r2, req.xBusy ? 'Checking…' : 'Check my post', 'primary', verifyX).disabled = req.xBusy;
+        line(c1, 'fine', 'Keep the code ' + req.xCode + ' in the post: it proves the account is yours. Wrong handle? ').appendChild((() => { const b = el('button', 'st-link', 'Change it'); b.type = 'button'; b.onclick = () => { req.xCode = ''; req.xErr = ''; drawAll(); }; return b; })());
       } else {
-        line(c1, '', 'Prove the account is yours by posting a one-time code. It’s also your login: come back any time to check your spot.');
+        line(c1, '', 'Enter your X handle. You’ll get a ready-made post about ' + (cfg.name || 'us') + ' to share, then paste its link here. That’s also your login: come back any time to check your spot.');
         const r = row(c1), inp = el('input', 'rq-input'); inp.id = 'rq-xh'; inp.placeholder = '@yourhandle'; inp.value = x.handle ? '@' + x.handle : ''; inp.autocomplete = 'off'; r.appendChild(inp);
-        btn(r, req.xBusy ? 'One sec…' : 'Get my code', 'primary', getXCode).disabled = req.xBusy;
+        btn(r, req.xBusy ? 'One sec…' : 'Write my post', 'primary', getXCode).disabled = req.xBusy;
       }
       err(c1, req.xErr);
     }
