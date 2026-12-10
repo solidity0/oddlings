@@ -254,3 +254,4 @@ body.tv-lock{overflow:hidden}
 .tv-pick{min-height:44px}
 .st-char img{border-radius:8px}
 .hero-replay{margin-left:10px}
+.hero-copy .hero-replay{margin-left:10px;margin-top:10px}

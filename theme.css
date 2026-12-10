@@ -115,3 +115,5 @@ input:focus,textarea:focus{border-color:var(--accent);box-shadow:none;outline:no
 .mu-btn.mu-float.on{border:1px solid var(--accent);color:#fff}
 @media(max-width:600px){.mu-btn.mu-float{width:44px;padding:0;justify-content:center}.mu-btn.mu-float .mu-t{display:none!important}}
 @media(min-width:900px){.hero h1{font-size:clamp(48px,6.4vw,86px)}}
+
+#play-hint .ph{display:block;margin:0 0 .35em;text-align:justify;text-align-last:left;hyphens:none}#play-hint b{color:var(--accent)}

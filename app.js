@@ -34,6 +34,15 @@
   let piece = null;
 
   // ---------- the trait viewer: tap any character on any site to see it big with its traits ----------
+  const PICK_NOTE = {
+    drifters: 'Heads up: your pick is just for fun and sharing. Drifters are minted at random, so the one you get on mint day may look different.',
+    glyphs: 'Note: this glyph is only a preview. Every glyph is decoded fresh at mint, so yours isn’t guaranteed to match.',
+    oddlings: 'For the record: this patient file is a preview. Patients are assigned at random on mint day, so yours may differ.',
+    afterbots: 'Reminder: choosing a bot doesn’t reserve it. Bots roll off the line at random on mint day, so yours could be a different model.',
+    'ink-pups': 'Just so you know: your favourite pup isn’t held for you. Pups are drawn at random at mint, so the one you adopt may look different.',
+    grimkin: 'Fair warning: your chosen GRIMKIN isn’t guaranteed. Every GRIMKIN is summoned at random on mint day, so yours may be different.'
+  };
+  const pickNote = PICK_NOTE[cfg.slug] || 'Your chosen character is a preview. Mints are random, so the one you get on mint day may be different.';
   let tvList = [], tvCur = 0, tvBox = null, tvPick = null;
   // rarity of a trait: the piece's own, else looked up in the site generator's trait table
   function rarityOf(p, k, v) {
@@ -100,6 +109,7 @@
     if (GAME) done(keep, { keepPlaying: true, changed: true });
     else { piece = keep; saveProgress({ piece: keep }); }
     toast('Character chosen: ' + p.name);
+    if (progress.charPost && !standing.application) saveProgress({ charPost: null }); // a new character gets its own post
     const a = standing.application;
     if (a && auth && cfg.sheetEndpoint) {
       try {
@@ -130,6 +140,7 @@
     $('#pass-traits').innerHTML = '';
     const pa = $('.pass-art');
     if (!pa.dataset.tv) { pa.dataset.tv = 1; tappable(pa, () => [[piece], 0]); }
+    const fine = $('#pass .fine'); if (fine) fine.textContent = 'Tap the picture to see its traits. ' + pickNote;
     if (!$('#change-char') && $('#save-png')) { const b = el('button', 'btn ghost', 'Change character'); b.id = 'change-char'; b.type = 'button'; b.onclick = changeCharacter; $('#save-png').after(b); }
     $('#pass').hidden = false;
     fitArt();
@@ -153,14 +164,8 @@
     WL.locked = true;
     const t = LOCK_TEXT[cfg.slug] || ['Passed', 'You passed. Your character is below.', 'See my character'];
     const r = $('#replay'); if (r) r.hidden = true;
-    document.querySelectorAll('a[href="#play"]').forEach((a) => {
-      a.href = '#pass'; a.textContent = t[2];
-      if (WL.playForFun && a.closest('.hero-copy') && !a.parentNode.querySelector('.hero-replay')) {
-        const b = el('button', 'btn ghost hero-replay', 'Play again'); b.type = 'button';
-        b.onclick = () => { unseal(); WL.playForFun(); $('#play').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
-        a.after(b);
-      }
-    });
+    document.querySelectorAll('a[href="#play"]').forEach((a) => { a.href = '#pass'; a.textContent = t[2]; });
+    heroReplay();
     const put = () => {
       if (stage.querySelector('.stage-done')) return;
       const d = el('div', 'stage-done', '<p class="big"></p><p class="muted"></p><button class="btn primary" type="button"></button>');
@@ -175,6 +180,13 @@
   }
 
   // lift the sealed card so a passed game can be played again (for fun; the application is untouched)
+  function heroReplay() {
+    const a = document.querySelector('.hero-copy a[href="#pass"]');
+    if (!a || !WL.playForFun || a.parentNode.querySelector('.hero-replay')) return;
+    const b = el('button', 'btn ghost hero-replay', 'Play again'); b.type = 'button';
+    b.onclick = () => { unseal(); WL.playForFun(); $('#play').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    a.after(b);
+  }
   function unseal() {
     const stage = $('#stage'); if (!stage) return;
     if (stage._lockObs) { stage._lockObs.disconnect(); stage._lockObs = null; }
@@ -612,6 +624,25 @@
     return body + '\n\n' + site + (posts[0] ? '\n' + posts[0].url : '') + '\n\n' + (cfg.xHandle ? '@' + String(cfg.xHandle).replace(/^@/, '') + ' ' : '') + tag + ' ' + code;
   }
   const shortW = (w) => (w.length > 20 ? w.slice(0, 11) + '…' + w.slice(-6) : w);
+  async function checkCharPost() {
+    const url = String(($('#st-cp') || {}).value || '').trim(); req.cpUrl = url; req.cpErr = '';
+    const handle = auth && auth.user ? auth.user.username : '';
+    if (!tweetId(url)) { req.cpErr = 'Paste the full link to your post, like https://x.com/you/status/123…'; return drawAll(); }
+    req.cpBusy = true; drawAll();
+    try {
+      if (cfg.sheetEndpoint) {
+        const out = await call({ action: 'charpost', session: auth ? auth.session : '', url, piece: piece.name });
+        if (!out.ok) throw new Error(out.error);
+      } else {
+        const who = (url.match(/(?:x|twitter)\.com\/([A-Za-z0-9_]{1,15})\//i) || [])[1] || '';
+        if (handle && who && who.toLowerCase() !== handle.toLowerCase()) throw new Error('That post is from @' + who + ', not @' + handle + '.');
+      }
+      saveProgress({ charPost: { url, piece: piece.id || piece.name } });
+      toast('Post verified. Your wallet box is open.');
+    } catch (e) { req.cpErr = e.message || 'Could not check the post. Try again.'; }
+    req.cpBusy = false; drawAll();
+  }
+  function saveCharImage() { const b = $('#save-png'); if (b) return b.click(); pngBlob(piece.svgStatic || piece.svg, 1200).then((blob) => { const a = el('a'); a.href = URL.createObjectURL(blob); a.download = String(piece.name).replace(/[^A-Za-z0-9]+/g, '-') + '.png'; a.click(); }).catch(() => toast('Could not save the image.')); }
   async function saveWallet() {
     const inp = $('#st-wallet-new'), w = String(inp ? inp.value : '').trim();
     if (!/^[A-Za-z0-9:._-]{20,120}$/.test(w)) { req.walletErr = 'Paste a full wallet address (no spaces).'; return drawAll(); }
@@ -697,12 +728,34 @@
     // the chosen character (every site): game sites earn one, the others pick a favourite. It can be changed any time.
     const charRow = (box) => {
       if (typeof WL.pool !== 'function' || (GAME && !piece)) return;
+      line(box, '', piece ? 'Your character' : 'Pick the character you’d love to mint.');
       const r = row(box);
       if (piece) {
         const chip = el('span', 'st-chip st-char', '<img alt=""><span></span>'); chip.firstChild.src = svgUrl(piece.svg); chip.lastChild.textContent = piece.name;
         tappable(chip, () => [[piece], 0]); r.appendChild(chip);
         btn(r, 'Change character', 'ghost', changeCharacter);
-      } else btn(r, 'Pick your favourite character', 'ghost', changeCharacter);
+      } else btn(r, 'Pick your character', 'primary', changeCharacter);
+      line(box, 'fine', pickNote);
+    };
+    // share the chosen character on X; the wallet box opens once the post checks out
+    const sharedOk = () => !!(progress.charPost && progress.charPost.url);
+    const shareBox = (box) => {
+      if (!piece) return;
+      if (sharedOk()) {
+        const l = line(box, 'good', '✓ Your post is verified. '); const a = el('a', '', 'See it on X'); a.href = progress.charPost.url; a.target = '_blank'; a.rel = 'noopener'; l.appendChild(a);
+        return;
+      }
+      const text = 'Meet ' + piece.name + ', my ' + (cfg.name || '') + ' pick 👀 Hoping to bring one home on mint day.\n\n' + location.origin + location.pathname.replace(/index\.html$/, '')
+        + '\n\n' + (cfg.xHandle ? '@' + String(cfg.xHandle).replace(/^@/, '') + ' ' : '') + '#' + String(cfg.name || '').replace(/[^A-Za-z0-9]/g, '');
+      const h = line(box, '', ''); h.innerHTML = '<b>Share your character on X.</b> Post it (attach the image if you like), then paste the link to your post below. Keep the name <b></b> in it.';
+      h.querySelectorAll('b')[1].textContent = piece.name;
+      const pv = el('div', 'st-post'); pv.textContent = text; box.appendChild(pv);
+      const r = row(box);
+      link(r, 'Post it on X', 'https://x.com/intent/post?text=' + encodeURIComponent(text), 'primary');
+      btn(r, 'Save image', 'ghost', () => saveCharImage());
+      const r2 = row(box), inp = el('input', 'rq-input'); inp.id = 'st-cp'; inp.placeholder = 'Paste your post link: https://x.com/you/status/…'; inp.value = req.cpUrl || ''; inp.autocomplete = 'off'; r2.appendChild(inp);
+      btn(r2, req.cpBusy ? 'Checking…' : 'Check my post', 'primary', checkCharPost).disabled = req.cpBusy;
+      err(box, req.cpErr);
     };
 
     // 3 · Submit the wallet
@@ -727,7 +780,11 @@
     else if (!signed || !joinOk) line(c3, '', 'Finish steps 1 and 2 first.');
     else {
       charRow(c3);
-      c3.appendChild(form);
+      shareBox(c3);
+      if (piece && sharedOk()) {
+        c3.appendChild(form);
+        if (form.elements.answer) form.elements.answer.value = 'Character post: ' + progress.charPost.url;
+      }
       if (!cfg.sheetEndpoint) line(c3, 'fine', 'Applications open soon. You can submit once they do.');
     }
   }
@@ -851,12 +908,12 @@
     if (!gameProgress) return;
     let n = $('#game-progress');
     if (!n) { n = el('p', 'hint game-progress'); n.id = 'game-progress'; form.insertBefore(n, form.firstChild); }
-    n.innerHTML = '<b>Your hunt:</b> <span></span>'; n.lastChild.textContent = gameProgress;
+    n.innerHTML = '<b>' + (cfg.slug === 'oddlings' ? 'Your shifts' : 'Your hunt') + ':</b> <span></span>'; n.lastChild.textContent = gameProgress;
   }
   function reportProgress(text) { gameProgress = String(text || ''); showProgress(); saveProgress({ hunt: gameProgress }); }
   showProgress();
   // the character art loads after this file: redraw the steps once it's there so the character picker shows
-  addEventListener('load', () => { if (STEPS) drawAll(); });
+  addEventListener('load', () => { if (STEPS) drawAll(); if (WL.locked) heroReplay(); });
   window.WL = { cfg, done, viewTraits, tappable, changeCharacter, current: () => piece, progress: reportProgress, addReplay, unseal,
     saveGame: (g) => saveProgress({ game: g ? Object.assign({}, g, { at: Date.now() }) : null }), savedGame: () => progress.game || null, toast, svgUrl, pretty, rnd, el, stage: $('#stage'), hint: $('#play-hint'), onReplay: null };
 })();

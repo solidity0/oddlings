@@ -42,6 +42,7 @@ function doPost(e) {
     if (d.action === 'xverify') return reply(xverify(d));
     if (d.action === 'wallet') return reply(changeWallet(d));
     if (d.action === 'piece') return reply(changePiece(d));
+    if (d.action === 'charpost') return reply(charPost(d));
     return reply(apply(d));
   } catch (err) {
     if (err && err.public) return reply({ ok: false, error: err.message, code: err.code || '' });
@@ -301,6 +302,23 @@ function changeWallet(d) {
     sh.getRange(mine + 2, 2).setValue(clean(wallet, 120));
   } finally { lock.releaseLock(); }
   return { ok: true, application: findApplication(user.id, slug) };
+}
+
+// ---------- the character post: from the signed-in X account, naming the chosen character ----------
+function charPost(d) {
+  const user = verify(d.session, slugOf(d));
+  const t = String(d.url || '').trim().match(TWEET_RE);
+  if (!t) throw fail('Paste the full link to your post, like https://x.com/you/status/123…');
+  const res = UrlFetchApp.fetch('https://publish.twitter.com/oembed?omit_script=true&dnt=true&url=' +
+    encodeURIComponent('https://twitter.com/' + t[1] + '/status/' + t[2]), { muteHttpExceptions: true });
+  if (res.getResponseCode() === 404) throw fail('Post not found. Make sure it’s public and not deleted.');
+  if (res.getResponseCode() !== 200) throw fail('Could not reach X to check the post. Try again in a minute.');
+  const data = JSON.parse(res.getContentText() || '{}');
+  const author = String(data.author_url || '').replace(/\/+$/, '').split('/').pop() || '';
+  if (author.toLowerCase() !== String(user.username).toLowerCase()) throw fail('That post was made by @' + (author || '?') + ', not @' + user.username + '.');
+  const name = String(d.piece || '').trim();
+  if (name && String(data.html || '').toLowerCase().indexOf(name.toLowerCase()) < 0) throw fail('The post doesn’t mention ' + name + '. Keep the character’s name in it.');
+  return { ok: true };
 }
 
 // ---------- change the chosen character on an application ----------

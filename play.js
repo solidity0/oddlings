@@ -5,7 +5,18 @@
 (function () {
   const G = window.InkGen, { stage, el, svgUrl, done, rnd, toast } = WL;
   const seed = rnd() % 1000000;
-  const FEEDS = 4, NIGHT = 72000, ALARMS = 3, RECHARGE = 800;
+  const FEEDS = 4, ALARMS = 3, RECHARGE = 800;
+  // three shifts, like GRIMKIN's tiers but gentler. Clearing Shift 2 opens the application; clearing Shift 3 is GTD.
+  //   night: length (ms) · gap: time between glitches at midnight / how much shorter by 6 AM · move: chance a glitch hides a step · two: chance two feeds drop at once
+  const SHIFTS = [
+    { name: 'Shift 1 · Easy', night: 50000, gap: [2800, 900], move: [0.4, 0.2], two: [0.03, 0.12] },
+    { name: 'Shift 2 · Hard', night: 62000, gap: [2400, 1200], move: [0.48, 0.3], two: [0.12, 0.35] },
+    { name: 'Shift 3 · Difficult', night: 72000, gap: [2150, 1250], move: [0.55, 0.35], two: [0.2, 0.45] }
+  ];
+  let shift = 0, picked = false, cleared = false, fun = false;
+  const saved = WL.savedGame && WL.savedGame();
+  if (saved && typeof saved.shift === 'number') { shift = Math.min(2, saved.shift); picked = !!saved.picked; cleared = !!saved.cleared; }
+  const save = () => { if (!fun && WL.saveGame) WL.saveGame({ shift, picked, cleared }); };
   // how big and where each patient sits at each step toward the camera (0 = back of the room, 3 = at your door)
   const STEP = [{ s: 0.34, y: 34 }, { s: 0.5, y: 42 }, { s: 0.7, y: 52 }, { s: 0.98, y: 60 }];
   const sfx = (n, o) => { if (window.WLMusic) WLMusic.sfx(n, o); };
@@ -60,8 +71,9 @@
 
   stage.style.height = 'min(78vh,620px)';
   const scene = el('div', 'nw');
-  scene.innerHTML = '<div class="nw-hud"><span class="nw-clock">12:00 AM</span><span>Flash <span class="nw-charge"><i></i></span></span><span class="nw-alarm">False alarms <b>0</b> / ' + ALARMS + '</span></div><div class="nw-grid"></div>';
+  scene.innerHTML = '<div class="nw-hud"><span class="nw-shift"></span><span class="nw-clock">12:00 AM</span><span>Flash <span class="nw-charge"><i></i></span></span><span class="nw-alarm">False alarms <b>0</b> / ' + ALARMS + '</span></div><div class="nw-grid"></div>';
   stage.appendChild(scene);
+  const shiftEl = scene.querySelector('.nw-shift');
   const grid = scene.querySelector('.nw-grid'), clock = scene.querySelector('.nw-clock'), alarmEl = scene.querySelector('.nw-alarm b'), chargeEl = scene.querySelector('.nw-charge i');
 
   function place(f) {
@@ -106,14 +118,15 @@
   function glitch(f, now, level) {
     const len = 380 + Math.random() * 260;
     f.el.classList.add('glitch'); f.glitchEnd = now + len; sfx('static', { vol: 0.12 });
-    f.pending = Math.random() < (0.5 + 0.35 * level) * (1 + 0.05 * level) ? 1 : 0; // up to 5% likelier near 6 AM
+    const S = SHIFTS[shift];
+    f.pending = Math.random() < (S.move[0] + S.move[1] * level) * (1 + 0.05 * level) ? 1 : 0; // up to 5% likelier near 6 AM
     f.moveAt = now + len / 2;
   }
 
   function frame(t) {
     const dt = Math.min(48, t - (last || t)); last = t;
     if (playing) {
-      const into = t - t0, level = Math.min(1, into / NIGHT);
+      const S = SHIFTS[shift], NIGHT = S.night, into = t - t0, level = Math.min(1, into / NIGHT);
       const hour = Math.floor(level * 6);
       clock.textContent = (hour === 0 ? 12 : hour) + ':' + String(Math.floor((level * 360) % 60)).padStart(2, '0') + ' AM';
       charge = Math.max(0, charge - dt); chargeEl.style.transform = `scaleX(${1 - charge / RECHARGE})`;
@@ -122,9 +135,9 @@
         if (t >= nextGlitch) {
           // glitches come faster as the night goes on, and later two feeds can drop at once
           const free = feeds.filter((f) => !f.glitchEnd);
-          const n = Math.random() < 0.15 + 0.45 * level ? 2 : 1;
+          const n = Math.random() < S.two[0] + S.two[1] * level ? 2 : 1;
           free.sort(() => Math.random() - 0.5).slice(0, n).forEach((f) => glitch(f, t, level));
-          nextGlitch = t + (2300 - 1400 * level) * (1 - 0.05 * level) * (0.7 + Math.random() * 0.6); // and up to 5% more often
+          nextGlitch = t + (S.gap[0] - S.gap[1] * level) * (1 - 0.05 * level) * (0.7 + Math.random() * 0.6); // and up to 5% more often
         }
         for (const f of feeds) {
           if (f.moveAt && t >= f.moveAt) {
@@ -148,17 +161,14 @@
   function lose(why) {
     playing = false; sfx('giggle', { vol: 0.16 }); sfx('powerdown', { vol: 0.16 });
     feeds.forEach((f) => { f.el.classList.remove('glitch'); f.glitchEnd = 0; f.moveAt = 0; });
-    const b = end('<p class="big">Shift over</p><p class="muted"></p><button class="btn primary" type="button">Take the next shift</button>');
+    const b = end('<p class="big">Shift over</p><p class="muted"></p><button class="btn primary" type="button"></button>');
     b.querySelector('.muted').textContent = why + ' Watch for the patient who got bigger after the static.';
+    b.querySelector('button').textContent = 'Retry ' + SHIFTS[shift].name.split(' · ')[0];
     b.querySelector('button').onclick = start;
   }
 
-  function win() {
-    playing = false; sfx('monitor', { vol: 0.14 }); sfx('charge', { vol: 0.12 });
-    const b = end(fun ? '<p class="big">6:00 AM. You made it again.</p><p class="muted">Your application is safe. Keep your patient file, or tap one of these to swap it.</p><div class="nw-files"></div><button class="btn ghost nw-keep" type="button">Keep my file</button>'
-      : '<p class="big">6:00 AM. You made it.</p><p class="muted">Every patient stayed in the ward. Tap one file to take it home. It opens your whitelist application.</p><div class="nw-files"></div>');
-    const keepBtn = b.querySelector('.nw-keep');
-    if (keepBtn) keepBtn.onclick = () => { fun = false; b.remove(); WL.done(WL.current(), { restored: true }); };
+  // the patient files from tonight's rooms; tapping one picks (or swaps) your character
+  function files(b, after) {
     const wrap = b.querySelector('.nw-files');
     feeds.forEach((f, i) => {
       const btn = el('button', 'nw-file'); btn.type = 'button';
@@ -168,21 +178,60 @@
       btn.querySelector('span').textContent = 'Patient #' + String(f.index).padStart(4, '0') + ' · Room ' + (130 + i);
       btn.onclick = () => {
         const still = G.generatePiece(f.index, seed, 'any', { animate: false });
-        done({ name: G.characterName(f.index, seed), id: seed + ':' + f.index, svg: f.p.svg, svgStatic: still.svg, traits: f.p.traits, rarity: f.p.rarity });
-        if (fun) { fun = false; b.remove(); WL.toast('Patient file swapped'); }
+        after({ name: G.characterName(f.index, seed), id: seed + ':' + f.index, svg: f.p.svg, svgStatic: still.svg, traits: f.p.traits, rarity: f.p.rarity });
       };
       wrap.appendChild(btn);
     });
   }
+  const goApply = () => { const t = document.getElementById('tasks') || document.getElementById('apply'); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+
+  function win() {
+    playing = false; sfx('monitor', { vol: 0.14 }); sfx('charge', { vol: 0.12 });
+    const was = shift;
+    if (was === 0) {
+      shift = 1; save();
+      const b = end('<p class="big">6:00 AM. Shift 1 done.</p><p class="muted">Nice work. The next night is busier: feeds drop faster and sometimes two at once.</p><button class="btn primary" type="button">Start Shift 2</button>');
+      b.querySelector('button').onclick = start;
+      return;
+    }
+    if (was === 1) {
+      shift = 2; save();
+      if (picked || fun) {
+        const b = end('<p class="big">6:00 AM. Shift 2 done.</p><p class="muted">' + (fun ? 'Just for fun, so your application is untouched.' : 'Your application is already open.') + ' Clear Shift 3 for a guaranteed spot.</p><button class="btn primary" type="button">Start Shift 3</button>');
+        b.querySelector('button').onclick = start;
+        return;
+      }
+      const b = end('<p class="big">6:00 AM. Shift 2 done.</p><p class="muted">Your application is open: FCFS spot, with a 70% chance to mint at GTD. Tap one file to take it home.</p><div class="nw-files"></div>');
+      files(b, (p) => {
+        picked = true; save();
+        if (WL.progress) WL.progress('Shift 2 cleared · FCFS spot · 70% chance to mint at GTD');
+        done(p, { keepPlaying: true });
+        const c = end('<p class="big">File taken. Application open.</p><p class="muted">Keep going: clear Shift 3 for a guaranteed spot (GTD). Or apply now and come back for it any time.</p><div class="row" style="justify-content:center;gap:10px;flex-wrap:wrap"><button class="btn primary nw-go" type="button">Start Shift 3</button><button class="btn ghost nw-apply" type="button">Go to my application</button></div>');
+        c.querySelector('.nw-go').onclick = start;
+        c.querySelector('.nw-apply').onclick = goApply;
+      });
+      return;
+    }
+    // Shift 3 cleared
+    if (!fun) { cleared = true; save(); if (WL.progress) WL.progress('All 3 shifts cleared · GTD'); }
+    const b = end('<p class="big">6:00 AM. All three shifts done.</p><p class="muted">' + (fun ? 'Your application is safe. Keep your patient file, or tap one of these to swap it.' : 'Guaranteed spot (GTD) earned. Keep your patient file, or tap one of these to swap it.') + '</p><div class="nw-files"></div><button class="btn ghost nw-keep" type="button">Keep my file</button>');
+    files(b, (p) => { fun = false; done(p); WL.toast('Patient file swapped'); });
+    b.querySelector('.nw-keep').onclick = () => { fun = false; const cur = WL.current(); if (cur) done(cur, { restored: true }); else b.remove(); };
+  }
 
   function start() {
     makeFeeds(); alarms = 0; alarmEl.textContent = '0'; charge = 0; clock.textContent = '12:00 AM';
-    const b = end('<p class="big">Night shift, Ward 13</p><p class="muted">Four cameras, one patient per room. When a feed glitches, the patient in it may creep closer to your door.<br>Tap the camera of anyone who came closer to flash them back. Tapping a room where nobody moved is a false alarm (' + ALARMS + ' and you\'re done).<br>If someone at your door moves again, they\'re out. Hold until 6 AM.</p><button class="btn primary" type="button">Clock in</button>');
+    const S = SHIFTS[shift]; shiftEl.textContent = S.name;
+    const tips = ['A quiet night to learn the ward.', 'Busier: feeds drop faster, sometimes two at once.', 'The worst night: patients move more often and the static never lets up.'];
+    const b = end('<p class="big"></p><p class="muted">Four cameras, one patient per room. When a feed glitches, the patient in it may creep closer to your door.<br>Tap the camera of anyone who came closer to flash them back. Tapping a room where nobody moved is a false alarm (' + ALARMS + ' and the shift is over).<br>If someone at your door moves again, they\'re out. Hold until 6 AM.</p><p class="muted nw-tip"></p><button class="btn primary" type="button">Clock in</button>');
+    b.querySelector('.big').textContent = 'Night watch · ' + S.name;
+    b.querySelector('.nw-tip').textContent = tips[shift];
     b.querySelector('button').onclick = () => { b.remove(); playing = true; t0 = performance.now(); last = 0; nextGlitch = t0 + 1500; };
   }
-  WL.onReplay = start;
-  // after passing: replay for fun. The passed game, chosen file and application all stay.
-  let fun = false;
-  WL.playForFun = () => { fun = true; start(); };
+  WL.onReplay = () => { fun = true; shift = 0; start(); };
+  // after passing: replay for fun from Shift 1. The passed game, chosen file and application all stay.
+  WL.playForFun = () => { fun = true; shift = 0; start(); };
+  // back after a reload with the application open but Shift 3 still to clear: reopen the game there
+  addEventListener('load', () => { if (picked && !cleared && WL.locked && WL.unseal) { WL.unseal(); start(); } });
   requestAnimationFrame(() => { start(); requestAnimationFrame(frame); });
 })();
