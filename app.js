@@ -180,9 +180,12 @@
   }
 
   // lift the sealed card so a passed game can be played again (for fun; the application is untouched)
+  // replaying is only for players who have already applied and posted their character on X
+  const canReplay = () => !!(standing.application && progress.charPost && progress.charPost.url);
   function heroReplay() {
-    const a = document.querySelector('.hero-copy a[href="#pass"]');
-    if (!a || !WL.playForFun || a.parentNode.querySelector('.hero-replay')) return;
+    const a = document.querySelector('.hero-copy a[href="#pass"]'), had = document.querySelector('.hero-replay');
+    if (had && !canReplay()) had.remove();
+    if (!a || !WL.playForFun || !canReplay() || a.parentNode.querySelector('.hero-replay')) return;
     const b = el('button', 'btn ghost hero-replay', 'Play again'); b.type = 'button';
     b.onclick = () => { unseal(); WL.playForFun(); $('#play').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
     a.after(b);
@@ -195,8 +198,9 @@
   }
   // once passed, games that support it offer a replay just for fun (it changes nothing in the application)
   function addReplay() {
-    const stage = $('#stage'), d = stage && stage.querySelector('.stage-done');
-    if (!d || !WL.playForFun || d.querySelector('.replay-fun')) return;
+    const stage = $('#stage'), d = stage && stage.querySelector('.stage-done'), had = d && d.querySelector('.replay-fun');
+    if (had && !canReplay()) had.remove();
+    if (!d || !WL.playForFun || !canReplay() || d.querySelector('.replay-fun')) return;
     const b = el('button', 'btn replay-fun', 'Play again for fun'); b.type = 'button';
     b.onclick = () => { unseal(); WL.playForFun(); };
     d.appendChild(b);
@@ -465,6 +469,7 @@
     if (GAME && STEPS) $('#tasks').hidden = !(progress.passed || piece);
     if (STEPS) { drawReqs(); gateForm(); }
     lockForm();
+    if (GAME && WL.locked) { heroReplay(); addReplay(); }
   }
 
   // ---------- requirements checklist (application-only sites), like Raffix ----------
