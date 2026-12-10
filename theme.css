@@ -126,3 +126,4 @@ input:focus,textarea:focus{border-color:var(--accent);box-shadow:none;outline:no
 .gi[open] summary i{transform:rotate(-135deg);margin-top:4px}
 .gi #play-hint{margin:0;padding:0 14px 12px}
 #play-hint .ph{text-align:left;text-align-last:left}
+#play-hint,#play-hint .ph{text-align:right!important;text-align-last:right!important}
