@@ -374,6 +374,7 @@
   $('.top').appendChild(topBtn);
   topBtn.addEventListener('click', () => {
     if (!XL && !auth) return connect('#me');
+    if (XL && auth && STEPS) return openFile();
     const t = STEPS ? (!$('#tasks').hidden ? '#tasks' : '#play') : '#me';
     $(t).scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
@@ -644,6 +645,7 @@
       }
       saveProgress({ charPost: { url, piece: piece.id || piece.name } });
       toast('Post verified. Your wallet box is open.');
+      setTimeout(openFile, 400);
     } catch (e) { req.cpErr = e.message || 'Could not check the post. Try again.'; }
     req.cpBusy = false; drawAll();
   }
@@ -747,6 +749,7 @@
     const shareBox = (box) => {
       if (!piece) return;
       if (sharedOk()) {
+        const fr = row(box); btn(fr, 'Check my post & file', 'ghost', openFile);
         const l = line(box, 'good', '✓ Your post is verified. '); const a = el('a', '', 'See it on X'); a.href = progress.charPost.url; a.target = '_blank'; a.rel = 'noopener'; l.appendChild(a);
         return;
       }
@@ -781,6 +784,7 @@
       charRow(c3);
       const box = el('div', 'st-done ' + S[0], '<span class="st-tick"></span><span></span>');
       box.firstChild.textContent = S[0] === 'bad' ? '✕' : '✓'; box.lastChild.textContent = S[3]; c3.appendChild(box);
+      btn(row(c3), 'See my application file', 'ghost', openFile);
     } else if (!passed) line(c3, '', 'Pass the game first. This step opens when you do.');
     else if (!signed || !joinOk) line(c3, '', 'Finish steps 1 and 2 first.');
     else {
@@ -915,10 +919,75 @@
     if (!n) { n = el('p', 'hint game-progress'); n.id = 'game-progress'; form.insertBefore(n, form.firstChild); }
     n.innerHTML = '<b>' + (cfg.slug === 'oddlings' ? 'Your shifts' : 'Your hunt') + ':</b> <span></span>'; n.lastChild.textContent = gameProgress;
   }
+  // ---------- "my file": the applicant's X picture and application details, styled differently on each site ----------
+  const FILE = {
+    oddlings: { head: 'Ward 13 · Staff file', band: 'Night watch · Clearance', stamp: 'Classified ***Do not issue***', sep: '*'.repeat(28),
+      rows: [['Full name', 'name'], ['Position', 'role'], ['Status', 'status'], '-', ['X account', 'age'], ['Shifts', 'game'], ['Patient file', 'char'], '-', ['Wallet', 'wallet'], ['Filed', 'filed']], role: 'Night watch applicant' },
+    grimkin: { head: 'Hunter’s record', band: 'Crypt clearance', stamp: 'Property of the crypt', sep: '✝ ✝ ✝',
+      rows: [['Hunter', 'name'], ['Standing', 'status'], ['Hunt', 'game'], ['Bound GRIMKIN', 'char'], '-', ['X account', 'age'], ['Wallet', 'wallet'], ['Signed', 'filed']] },
+    drifters: { head: 'Wanted', band: 'For the whitelist', stamp: 'Reward: a Drifter', sep: '— ★ —',
+      rows: [['Alias', 'name'], ['Status', 'status'], ['Rides with', 'char'], ['Wallet', 'wallet'], ['On X for', 'age'], ['Posted', 'filed']] },
+    glyphs: { head: '> decode applicant', band: 'signal strength', stamp: 'end of transmission', sep: '-'.repeat(30), term: true,
+      rows: [['handle', 'name'], ['status', 'status'], ['glyph', 'char'], ['wallet', 'wallet'], ['x_age', 'age'], ['logged', 'filed']] },
+    afterbots: { head: 'Unit registration', band: 'Assembly clearance', stamp: 'Factory record · Do not remove', sep: '▮▮▮▮▮▮▮▮▮▮▮▮',
+      rows: [['Operator', 'name'], ['Status', 'status'], ['Assigned bot', 'char'], ['Wallet', 'wallet'], ['X account', 'age'], ['Logged', 'filed']] },
+    'ink-pups': { head: 'Adoption certificate', band: 'Good-human level', stamp: 'Pup adoption office', sep: '🐾 🐾 🐾',
+      rows: [['Adopter', 'name'], ['Status', 'status'], ['Pup', 'char'], ['Wallet', 'wallet'], ['X account', 'age'], ['Applied', 'filed']] }
+  };
+  const FILE_STATUS = { 'Under review': ['wait', 'In progress'], 'Whitelisted': ['good', 'Whitelisted'], 'Waitlist': ['wait', 'Waitlist'], 'Not selected': ['bad', 'Not selected'] };
+  let fileBox = null;
+  function openFile() {
+    if (!auth) { const t = $('#tasks'); if (t && !t.hidden) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    const F = FILE[slug] || FILE.drifters, a = standing.application, u = auth.user;
+    const items = reqItems(), join = items.filter((i) => i.id === 'follow' || i.id === 'post');
+    const steps = [true, join.length > 0 && join.every((i) => i.ok === true), !!(progress.charPost && progress.charPost.url), !!a];
+    const level = steps.filter(Boolean).length;
+    const st = a ? (FILE_STATUS[a.status] || FILE_STATUS['Under review']) : ['none', level >= 3 ? 'Ready to submit' : 'In progress'];
+    const when = a && a.at ? new Date(a.at) : null;
+    let h = 2166136261; for (const c of slug + u.username.toLowerCase()) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
+    const vals = {
+      name: '@' + u.username, role: F.role || '', status: st[1],
+      age: u.ageDays != null ? u.ageDays + ' days' : u.old ? 'Years' : '—',
+      game: GAME ? (gameProgress || (progress.passed ? 'Passed' : 'Not played yet')) : '',
+      char: piece ? piece.name : 'Not chosen yet',
+      wallet: a && a.wallet ? (a.wallet.length > 20 ? a.wallet.slice(0, 10) + '…' + a.wallet.slice(-6) : a.wallet) : 'Not submitted',
+      filed: when ? when.toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' }) : 'Not yet'
+    };
+    if (!fileBox) {
+      fileBox = el('div', 'file-wrap'); fileBox.hidden = true; document.body.appendChild(fileBox);
+      fileBox.addEventListener('click', (e) => { if (e.target === fileBox || e.target.closest('.file-x')) closeFile(); });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !fileBox.hidden) closeFile(); });
+    }
+    fileBox.innerHTML = '<article class="file file-' + slug + (F.term ? ' file-term' : '') + '" role="dialog" aria-modal="true">'
+      + '<button class="file-x" type="button" aria-label="Close">×</button>'
+      + '<p class="file-head"></p><div class="file-pics"><img class="file-pic" alt=""><img class="file-char" alt="" hidden></div>'
+      + '<p class="file-band"><span></span><b></b><em></em></p><p class="file-name"></p><p class="file-stamp"></p><dl class="file-rows"></dl>'
+      + '<p class="file-state"></p><p class="file-no"></p></article>';
+    const f = fileBox.firstChild;
+    f.querySelector('.file-head').textContent = F.head;
+    f.querySelector('.file-pic').src = avatar(u);
+    if (piece) { const ci = f.querySelector('.file-char'); ci.src = svgUrl(piece.svgStatic || piece.svg); ci.hidden = false; }
+    f.querySelector('.file-band span').textContent = F.band; f.querySelector('.file-band b').textContent = level + '/4';
+    f.querySelector('.file-band em').textContent = '**' + slug.slice(0, 3).toUpperCase();
+    f.querySelector('.file-name').textContent = u.username;
+    f.querySelector('.file-stamp').textContent = F.stamp;
+    const dl = f.querySelector('.file-rows');
+    F.rows.forEach((r) => {
+      if (r === '-') { const s = el('div', 'file-sep'); s.textContent = F.sep; dl.appendChild(s); return; }
+      if (!vals[r[1]]) return;
+      const d = el('div', 'file-row' + (r[1] === 'status' ? ' st-' + st[0] : ''), '<dt></dt><dd></dd>');
+      d.firstChild.textContent = r[0]; d.lastChild.textContent = vals[r[1]]; dl.appendChild(d);
+    });
+    const state = f.querySelector('.file-state'); state.textContent = st[1]; state.className = 'file-state st-' + st[0];
+    f.querySelector('.file-no').textContent = 'No. ' + String(h % 10000).padStart(4, '0') + '-' + String((h >>> 14) % 1000).padStart(3, '0');
+    fileBox.hidden = false; document.body.classList.add('tv-lock');
+    f.querySelector('.file-x').focus();
+  }
+  function closeFile() { fileBox.hidden = true; document.body.classList.remove('tv-lock'); }
   function reportProgress(text) { gameProgress = String(text || ''); showProgress(); saveProgress({ hunt: gameProgress }); }
   showProgress();
   // the character art loads after this file: redraw the steps once it's there so the character picker shows
   addEventListener('load', () => { if (STEPS) drawAll(); if (WL.locked) heroReplay(); });
-  window.WL = { cfg, done, viewTraits, tappable, changeCharacter, current: () => piece, progress: reportProgress, addReplay, unseal,
+  window.WL = { cfg, openFile: () => openFile(), done, viewTraits, tappable, changeCharacter, current: () => piece, progress: reportProgress, addReplay, unseal,
     saveGame: (g) => saveProgress({ game: g ? Object.assign({}, g, { at: Date.now() }) : null }), savedGame: () => progress.game || null, toast, svgUrl, pretty, rnd, el, stage: $('#stage'), hint: $('#play-hint'), onReplay: null };
 })();
