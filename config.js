@@ -3,7 +3,7 @@ window.SITE = {
   name: "Oddlings",
   slug: "oddlings",
   // Google Apps Script web app URL (SETUP.md). Until it's set, the form says applications open soon.
-  sheetEndpoint: '',
+  sheetEndpoint: 'https://script.google.com/macros/s/AKfycbyaqUMn_eRMLBK-uddU-yomUDcI65u_SPMsKo_NhDAv6qWgk4LagWSE8aCOYUhtiw0/exec',
   // set to false to close applications
   open: true,
   // links shown in the top bar (leave empty to hide)
