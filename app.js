@@ -109,7 +109,6 @@
     if (GAME) done(keep, { keepPlaying: true, changed: true });
     else { piece = keep; saveProgress({ piece: keep }); }
     toast('Character chosen: ' + p.name);
-    if (progress.charPost && !standing.application) saveProgress({ charPost: null }); // a new character gets its own post
     const a = standing.application;
     if (a && auth && cfg.sheetEndpoint) {
       try {
