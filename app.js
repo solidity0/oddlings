@@ -648,6 +648,22 @@
     } catch (e) { req.cpErr = e.message || 'Could not check the post. Try again.'; }
     req.cpBusy = false; drawAll();
   }
+  // the character as a PNG file, made ahead of time so the share menu opens straight from the tap
+  let shareFile = null;
+  const touch = () => matchMedia('(pointer: coarse)').matches;
+  function canShareFile(file) {
+    if (!touch() || !navigator.share || !navigator.canShare || typeof File === 'undefined') return false;
+    try { return navigator.canShare({ files: [file || new File([new Blob(['x'], { type: 'image/png' })], 'x.png', { type: 'image/png' })] }); } catch (e) { return false; }
+  }
+  function prepShareFile() {
+    if (!piece || !canShareFile()) return;
+    const id = piece.id || piece.name;
+    if (shareFile && shareFile.id === id) return;
+    shareFile = { id, file: null };
+    pngBlob(piece.svgStatic || piece.svg, 1200).then((blob) => {
+      if (shareFile && shareFile.id === id) shareFile.file = new File([blob], String(piece.name).replace(/[^A-Za-z0-9]+/g, '-') + '.png', { type: 'image/png' });
+    }).catch(() => {});
+  }
   function saveCharImage() { const b = $('#save-png'); if (b) return b.click(); pngBlob(piece.svgStatic || piece.svg, 1200).then((blob) => { const a = el('a'); a.href = URL.createObjectURL(blob); a.download = String(piece.name).replace(/[^A-Za-z0-9]+/g, '-') + '.png'; a.click(); }).catch(() => toast('Could not save the image.')); }
   async function saveWallet() {
     const inp = $('#st-wallet-new'), w = String(inp ? inp.value : '').trim();
@@ -758,7 +774,18 @@
       h.querySelectorAll('b')[1].textContent = piece.name;
       const pv = el('div', 'st-post'); pv.textContent = text; box.appendChild(pv);
       const r = row(box);
-      link(r, 'Post it on X', 'https://x.com/intent/post?text=' + encodeURIComponent(text), 'primary');
+      const px = link(r, 'Post it on X', 'https://x.com/intent/post?text=' + encodeURIComponent(text), 'primary');
+      // phones: the share menu sends the character PNG with the text straight to the X app
+      prepShareFile();
+      px.addEventListener('click', (e) => {
+        const file = shareFile && shareFile.id === (piece.id || piece.name) ? shareFile.file : null;
+        if (!file || !canShareFile(file)) return; // computers: X opens with the text, image attached by hand
+        e.preventDefault();
+        if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
+        navigator.share({ files: [file], text }).then(() => toast('Now paste your post link below.'))
+          .catch((err) => { if (err && err.name !== 'AbortError') location.href = px.href; });
+      });
+      if (canShareFile()) line(box, 'fine', 'On your phone, pick X in the share menu: your character’s picture comes attached. The text is copied too, in case X leaves it out.');
       btn(r, 'Save image', 'ghost', () => saveCharImage());
       const r2 = row(box), inp = el('input', 'rq-input'); inp.id = 'st-cp'; inp.placeholder = 'Paste your post link: https://x.com/you/status/…'; inp.value = req.cpUrl || ''; inp.autocomplete = 'off'; r2.appendChild(inp);
       btn(r2, req.cpBusy ? 'Checking…' : 'Check my post', 'primary', checkCharPost).disabled = req.cpBusy;
