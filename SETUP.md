@@ -21,43 +21,30 @@ Each row records the time, wallet, X handle, Discord username (game sites), answ
 
 If you edit the script later, use **Deploy → Manage deployments → Edit → New version**. That keeps the same URL.
 
-## 2. Connect Discord login (Oddlings and GRIMKIN)
+## 2. Discord login (not used for now)
 
-Players connect Discord instead of typing a username. Their real Discord name goes on the application, they can log back in any time to check if they made the list, and their progress (game passed, chosen piece, form draft) follows them to any device. One login works on both game sites. Drifters, Glyphs, AfterBots and Ink Pups don't use Discord (see step 3).
+All six sites now sign applicants in with X (step 3), so you don't need a Discord app. Leave `discordClientId` empty.
 
-1. Open https://discord.com/developers/applications, click **New Application**, and name it (for example "Whitelist").
-2. Open **OAuth2**. Copy the **Client ID**. No client secret is needed.
-3. Under **Redirects**, add each site's address exactly, with the trailing slash, and save:
-   - `https://solidity0.github.io/oddlings/`
-   - `https://solidity0.github.io/grimkin/`
-4. In both sites' [`config.js`](config.js), paste the Client ID into `discordClientId`. Optional:
-   - `discordServerId`: your server's ID (Discord **Settings → Advanced → Developer Mode**, then right-click the server → **Copy Server ID**). Players then see whether they've joined it, with a join link from `discordUrl`.
-   - `resultsDate`: when the list comes out, like `'Dec 20'`.
+## 3. The 3-step panel (all six sites)
 
-The script requires a login for every application. If you decide not to use Discord login on the game sites, set `REQUIRE_LOGIN = false` at the top of the script and redeploy.
+Every site has the same three steps. On Oddlings and GRIMKIN they appear under the game once it's passed; on the other four they're right on the page.
 
-If you move the sites to your own domain, add the new addresses under **Redirects** too.
+1. **Sign in with X.** Applicants post a one-time code from their X account and paste the link. The script reads the post back through X's public embed (no X API key needed), then shows their profile picture and checks the account is at least `minXAgeDays` old. This is also their login: they come back any time and see their status. X doesn't share follower counts this way, so there's no follower check.
+2. **Follow, like and repost.** Follow your collection's X account, then like and repost each pinned post. Each button turns into a ✓ once used.
+3. **Submit your wallet.** After sending, they see their wallet with a status badge (PENDING, WHITELISTED, WAITLIST or NOT SELECTED, from the **Status** column in your sheet) and a **Change wallet** button. Changing it updates the **Wallet** cell on their row.
 
-## 3. Requirements (Drifters, Glyphs, AfterBots and Ink Pups)
-
-These four sites have no game and no Discord. Applicants work through a checklist, and the application unlocks when every line is done:
-
-1. **Verify your X account.** They post a one-time code from their X account and paste the link; the script reads the post back through X's public embed (no X API key needed), like Raffix. This is also their login: they come back any time, verify again, and see their status. One verification works on all four sites.
-2. **Follow** your collection's X account.
-3. **Like and repost** each pinned post. The real posts are shown on the page.
-
-Set them in that site's [`config.js`](config.js). The Apps Script reads the same file from the live site, so the checks can't be skipped from a browser. After editing, allow up to 10 minutes for the script to pick up the change.
+Set these in each site's [`config.js`](config.js). The Apps Script reads the same file from the live site, so the checks can't be skipped from a browser. After editing, allow up to 10 minutes for the script to pick up the change.
 
 | Setting | What to put in |
 |---|---|
 | `xHandle` | Your collection's X account, like `'driftersnft'` |
 | `pinnedPosts` | Links to the posts to like and repost: `['https://x.com/driftersnft/status/1234567890']`. On X, open the post → **Share** → **Copy link** |
+| `minXAgeDays` | Youngest X account allowed to apply, in days. `30` by default; `0` turns the check off |
+| `walletLabel` | Optional word for step 3: `'Ordinals'` shows "Submit your Ordinals wallet" |
 
-X doesn't let websites see who followed, liked or reposted without its paid API, so those count once the buttons are used. Raffix works the same way. Spot-check your winners before the list goes out: the **Tasks** column shows what each applicant did, and **X verified** shows their X handle is really theirs.
+Until `xHandle` or `pinnedPosts` is set, step 2 says the account and announcement go up soon, and step 3 stays locked.
 
-The verification post includes the applicant's code and a link to your first pinned post, so it also spreads the post.
-
-Once a collection has a Discord server, Discord requirements (server member, roles, account age) can be added back; they're built into the script.
+X doesn't let websites see who followed, liked or reposted without its paid API, so those count once the buttons are used. Spot-check your winners before the list goes out: the **Tasks** column shows what each applicant did, and **X verified** shows their X handle is really theirs.
 
 ## 4. Everyday settings (`config.js`)
 

@@ -201,3 +201,26 @@ body{overflow-x:clip}
 /* music button floating in a screen corner (some sites) */
 .mu-btn.mu-float{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));z-index:45;margin:0}
 .mu-btn.mu-float-l{left:16px}.mu-btn.mu-float-r{right:16px}
+
+/* ---------- the 3-step panel (sign in with X, follow / like / repost, wallet) ---------- */
+.st-c{display:grid;gap:10px;min-width:0;margin-top:6px}
+.st-off .req-label,.st-off .st-c{opacity:.55}
+.st-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.st-row .btn,.st-c>.btn{min-height:40px;padding:0 14px;font-size:14px;text-decoration:none}
+.btn.done{background:color-mix(in srgb,#3ba55c 20%,transparent);border-color:#3ba55c;color:inherit}
+.st-chip{display:inline-flex;align-items:center;gap:8px;padding:4px 14px 4px 4px;border:1px solid color-mix(in srgb,currentColor 25%,transparent);border-radius:999px;font-weight:700;background:color-mix(in srgb,currentColor 6%,transparent)}
+.st-chip img{width:32px;height:32px;border-radius:50%;object-fit:cover;background:#0003}
+.st-line{margin:0;font-size:14px;line-height:1.45;opacity:.85}
+.st-line.good{color:#3ba55c;opacity:1;font-weight:600}
+.st-line.fine{font-size:12.5px;opacity:.65}
+.st-wallet{font:600 14px/1 ui-monospace,Menlo,Consolas,monospace;padding:11px 12px;border:1px solid color-mix(in srgb,currentColor 25%,transparent);border-radius:10px;background:color-mix(in srgb,currentColor 6%,transparent);max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.st-badge{font:800 12px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;padding:9px 10px;border-radius:8px;border:1px solid}
+.st-badge.wait{background:#f0b23226;color:#c98a00;border-color:#f0b232}
+.st-badge.good{background:#3ba55c26;color:#2f8f4e;border-color:#3ba55c}
+.st-badge.bad{background:#ed424526;color:#d33b3e;border-color:#ed4245}
+.st-done{display:flex;gap:12px;align-items:center;padding:14px 16px;border-radius:12px;border:1px solid #3ba55c;background:color-mix(in srgb,#3ba55c 14%,transparent);font-weight:600}
+.st-done.bad{border-color:#ed4245;background:color-mix(in srgb,#ed4245 12%,transparent)}
+.st-tick{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:8px;background:#3ba55c;color:#fff;font-weight:900}
+.st-done.bad .st-tick{background:#ed4245}
+.st-c #apply-form{display:grid;gap:10px;margin:0;max-width:none}
+.st-c #apply-form .btn{justify-self:start}

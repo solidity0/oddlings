@@ -50,9 +50,9 @@
     });
     $('#pass').hidden = false;
     fitArt();
-    $('#apply').hidden = false; // the form only appears once the game is passed
+    if (STEPS) { $('#tasks').hidden = false; drawAll(); } else $('#apply').hidden = false; // the application only appears once the game is passed
     if (!opts.keepPlaying) lockGame();
-    $('#apply').classList.remove('locked');
+    if (!STEPS) $('#apply').classList.remove('locked');
     $('.pass-art').classList.remove('pop'); void $('.pass-art').offsetWidth; $('.pass-art').classList.add('pop');
     if (!opts.restored) {
       if (!opts.keepPlaying) setTimeout(() => $('#pass').scrollIntoView({ behavior: 'smooth', block: 'start' }), 350);
@@ -118,7 +118,8 @@
   if (document.fonts) document.fonts.ready.then(fitArt);
 
   // application-only sites (no game) have a requirements checklist (#tasks) instead of #play and #pass
-  const GAME = !!$('#play'), APP = !!$('#tasks');
+  const GAME = !!$('#play'), STEPS = !!$('#tasks'), APP = !GAME;
+  if (GAME && STEPS) $('#pass').after($('#tasks'));
   if (GAME) $('#replay').addEventListener('click', () => {
     if (typeof WL.onReplay === 'function') WL.onReplay();
     $('#play').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -162,10 +163,10 @@
   // token belongs to and returns its own signed 90-day session. All six sites share one origin, so one login
   // covers all of them. Progress is kept on this device and, once connected, in the sheet for any device.
   // Application-only sites have no Discord: applicants log in by proving their X account instead (one login for all four).
-  const dcOn = !!cfg.discordClientId && !APP, slug = cfg.slug || 'site';
-  const AUTH = APP ? 'wl-x' : 'wl-discord', PROG = 'wl-progress-' + slug;
+  const dcOn = !!cfg.discordClientId && !STEPS, XL = !dcOn, slug = cfg.slug || 'site';
+  const AUTH = XL ? 'wl-x' : 'wl-discord', PROG = 'wl-progress-' + slug;
   const readJSON = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
-  let auth = dcOn || APP ? readJSON(AUTH) : null;
+  let auth = readJSON(AUTH);
   if (auth && auth.exp && auth.exp < Date.now()) { auth = null; localStorage.removeItem(AUTH); }
   let progress = readJSON(PROG) || {};
   const standing = { application: null, member: auth ? auth.member : null };
@@ -177,7 +178,7 @@
   const X_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M17.8 3h3.1l-6.8 7.7 8 10.3h-6.3l-4.9-6.4L5.3 21H2.2l7.3-8.3L1.8 3h6.4l4.4 5.9L17.8 3Zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5Z"/></svg>';
   // X accounts get a lettered badge (no picture is fetched from X)
   const letterAv = (t) => 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><rect width="96" height="96" fill="' + (cfg.accent || '#888') + '"/><text x="48" y="64" font-family="Arial,sans-serif" font-size="46" font-weight="700" text-anchor="middle" fill="#111">' + esc(t.charAt(0).toUpperCase()) + '</text></svg>');
-  const avatar = (u) => String(u.id).startsWith('x-') ? letterAv(u.username) : u.avatar ? 'https://cdn.discordapp.com/avatars/' + u.id + '/' + u.avatar + '.png?size=96'
+  const avatar = (u) => String(u.id).startsWith('x-') ? (/^https:\/\/pbs\.twimg\.com\//.test(u.avatar || '') ? u.avatar : letterAv(u.username)) : u.avatar ? 'https://cdn.discordapp.com/avatars/' + u.id + '/' + u.avatar + '.png?size=96'
     : 'https://cdn.discordapp.com/embed/avatars/' + Number((BigInt(u.id) >> 22n) % 6n) + '.png';
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -229,9 +230,9 @@
   function logout(expired) {
     auth = null; standing.application = null; standing.member = null;
     localStorage.removeItem(AUTH);
-    if (APP) { progress.x = null; req.xCode = ''; }
+    if (XL) { progress.x = null; req.xCode = ''; }
     drawAll();
-    if (expired) toast(APP ? 'Your login expired. Verify your X again.' : 'Your Discord login expired. Connect again.');
+    if (expired) toast(XL ? 'Your login expired. Verify your X again.' : 'Your Discord login expired. Connect again.');
   }
 
   // ----- progress: game passed, the chosen piece, and the form draft -----
@@ -264,18 +265,23 @@
 
   // ----- the UI: top bar button, "Your spot" panel, the Discord field in the form -----
   const topBtn = el('button', 'dc-top'); topBtn.type = 'button';
-  if (dcOn || APP) $('.top').appendChild(topBtn);
-  topBtn.addEventListener('click', () => (auth ? $('#me').scrollIntoView({ behavior: 'smooth', block: 'start' }) : APP ? $('#tasks').scrollIntoView({ behavior: 'smooth', block: 'start' }) : connect('#me')));
+  $('.top').appendChild(topBtn);
+  topBtn.addEventListener('click', () => {
+    if (!XL && !auth) return connect('#me');
+    const t = STEPS ? (!$('#tasks').hidden ? '#tasks' : '#play') : '#me';
+    $(t).scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
   $('#me-out').addEventListener('click', () => { logout(); toast('Logged out'); });
 
   const STATUS = {
     'Whitelisted': ['good', "You're on the list", 'Your wallet is whitelisted. See you at mint.'],
     'Waitlist': ['wait', 'Waitlist', "You're next in line if a spot opens up."],
-    'Not selected': ['bad', 'Not selected this time', (APP ? 'Thanks for applying. Keep an eye on our X for the next round.' : 'Thanks for playing. Keep an eye on our Discord for the next round.')],
+    'Not selected': ['bad', 'Not selected this time', (XL ? 'Thanks for applying. Keep an eye on our X for the next round.' : 'Thanks for playing. Keep an eye on our Discord for the next round.')],
     'Under review': ['wait', 'Under review', cfg.resultsDate ? 'Results come out ' + cfg.resultsDate + '. Log in here any time to check.' : 'Log in here any time to check. Your status updates as soon as the list is out.']
   };
   function drawMe() {
     const me = $('#me');
+    if (STEPS) { me.hidden = true; return; } // the 3-step panel shows sign-in and status itself
     me.hidden = !auth;
     if (!auth) return;
     const u = auth.user, a = standing.application;
@@ -334,7 +340,7 @@
     form.querySelector('.err[data-for="discord"]').textContent = '';
   }
   function drawTop() {
-    if (APP) {
+    if (XL) {
       topBtn.innerHTML = X_ICON + '<span>' + esc(auth ? '@' + auth.user.username : 'Check my spot') + '</span>';
       topBtn.title = auth ? 'Your spot' : 'Verify your X to apply or check your spot';
       return;
@@ -348,13 +354,14 @@
     if (!a) return;
     form.querySelectorAll('input,textarea,button').forEach((x) => { x.disabled = true; });
     status.className = 'status';
-    status.textContent = 'You applied with this ' + (APP ? 'X account' : 'Discord') + ' on ' + new Date(a.at).toLocaleDateString() + '. Your status is at the top of the page.';
+    status.textContent = 'You applied with this ' + (XL ? 'X account' : 'Discord') + ' on ' + new Date(a.at).toLocaleDateString() + '. Your status is at the top of the page.';
     showDone();
   }
   function drawAll() {
     drawTop(); drawMe(); drawField();
     if (!auth || !standing.application) form.querySelectorAll('input,textarea,button').forEach((x) => { x.disabled = false; });
-    if (APP) { drawReqs(); gateForm(); }
+    if (GAME && STEPS) $('#tasks').hidden = !(progress.passed || piece);
+    if (STEPS) { drawReqs(); gateForm(); }
     lockForm();
   }
 
@@ -405,7 +412,7 @@
 
   // live Discord check: membership, rules screening and roles (the backend asks Discord; without one, the browser does)
   async function runCheck(force) {
-    if (!APP || !dcOn || !auth || !cfg.discordServerId || req.checking) return;
+    if (!STEPS || !dcOn || !auth || !cfg.discordServerId || req.checking) return;
     if (req.check && !force) return;
     const token = dcToken();
     if (!token) { req.check = { needToken: true }; drawAll(); return; }
@@ -477,7 +484,7 @@
       if (!out.ok) throw new Error(out.error);
       if (out.user) {
         // the verified X account is the login on these sites: keep it like a Discord login
-        auth = { session: out.session, user: out.user, exp: Date.now() + 89 * 864e5 };
+        auth = { session: out.session, user: out.user, minAge: out.minAge, exp: Date.now() + 89 * 864e5 };
         localStorage.setItem(AUTH, JSON.stringify(auth));
         standing.application = out.application || null;
         mergeProgress(out.progress);
@@ -500,86 +507,122 @@
     return box;
   }
 
+  // ---------- the 3-step panel: 1 Sign in with X, 2 follow / like / repost, 3 submit the wallet ----------
+  const BADGE = {
+    'Under review': ['wait', 'PENDING', 'Submitted! Your wallet is in the queue for review.', 'Wallet saved. You’re in the queue.'],
+    'Whitelisted': ['good', 'WHITELISTED', 'You made the list. See you at mint.', 'You’re on the list!'],
+    'Waitlist': ['wait', 'WAITLIST', 'You’re next in line if a spot opens up.', 'Wallet saved. You’re on the waitlist.'],
+    'Not selected': ['bad', 'NOT SELECTED', 'Thanks for applying. Keep an eye on our X for the next round.', 'Not selected this time.']
+  };
+  const shortW = (w) => (w.length > 20 ? w.slice(0, 11) + '…' + w.slice(-6) : w);
+  async function saveWallet() {
+    const inp = $('#st-wallet-new'), w = String(inp ? inp.value : '').trim();
+    if (!/^[A-Za-z0-9:._-]{20,120}$/.test(w)) { req.walletErr = 'Paste a full wallet address (no spaces).'; return drawAll(); }
+    req.walletBusy = true; req.walletErr = ''; drawAll();
+    try {
+      const out = await call({ action: 'wallet', session: auth ? auth.session : '', wallet: w });
+      if (!out.ok) { if (out.code === 'discord_reauth') logout(true); throw new Error(out.error); }
+      standing.application = out.application; req.editWallet = false; toast('Wallet updated');
+    } catch (e) { req.walletErr = e.message || 'Could not save, try again.'; }
+    req.walletBusy = false; drawAll();
+  }
   function drawReqs() {
     const list = $('#reqs'); if (!list) return;
+    list.classList.add('st-list');
     const items = reqItems(), t = tasks(), xh = String(cfg.xHandle || '').replace(/^@/, '');
-    const keepEmbeds = [];
+    const signed = XL ? !!auth : !!(auth && progress.x && progress.x.handle);
+    const join = items.filter((i) => i.id === 'follow' || i.id === 'post' || i.id === 'soon');
+    const joinOk = join.length > 0 && join.every((i) => i.ok === true);
+    const a = standing.application, passed = !GAME || !!(progress.passed || piece);
+    const note = $('#reqs-note'); if (note) note.textContent = '';
     list.innerHTML = '';
-    items.forEach((it, i) => {
-      const li = el('li', 'req ' + (it.ok === true ? 'ok' : it.ok === false ? 'no' : it.doing ? 'doing' : 'wait'));
-      li.innerHTML = '<span class="req-n">' + (i + 1) + '</span><div class="req-body"><b class="req-label"></b><small class="req-hint"></small><div class="req-do"></div></div><span class="req-mark" aria-hidden="true"></span>';
-      li.querySelector('.req-label').textContent = it.label;
-      const hint = li.querySelector('.req-hint'), act = li.querySelector('.req-do');
-      const btn = (text, cls, fn) => { const b = el('button', 'btn ' + (cls || '')); b.type = 'button'; b.textContent = text; if (fn) b.onclick = fn; act.appendChild(b); return b; };
-      const link = (text, href, cls, fn) => { const a = el('a', 'btn ' + (cls || '')); a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = text; if (fn) a.addEventListener('click', fn); act.appendChild(a); return a; };
-      if (it.id === 'discord') {
-        if (auth) hint.textContent = 'Connected as ' + auth.user.name + ' (@' + auth.user.username + ')';
-        else if (!dcOn) hint.textContent = 'Discord login opens soon.';
-        else { const b = btn('', 'dc-btn', () => connect('#tasks')); b.innerHTML = DC_ICON + '<span></span>'; b.lastChild.textContent = document.body.dataset.dcConnect || 'Connect Discord'; }
-      } else if (it.id === 'age') {
-        hint.textContent = auth ? 'Yours is ' + fmtAge(ageDays(auth.user.id)) + ' old.' + (it.ok ? '' : ' New accounts can’t apply, to keep out alts.') : 'Connect Discord to check.';
-      } else if (it.id === 'member' || it.id === 'role') {
-        const c = req.check || {};
-        if (!auth) hint.textContent = 'Connect Discord to check.';
-        else if (req.checking) hint.textContent = 'Checking with Discord…';
-        else if (c.needToken) { hint.textContent = 'Reconnect Discord so we can check.'; if (it.id === 'member') btn('Reconnect Discord', 'ghost', () => connect('#tasks')); }
-        else if (c.error) { hint.textContent = c.error; if (it.id === 'member') btn('Check again', 'ghost', () => runCheck(true)); }
-        else if (it.id === 'member') {
-          hint.textContent = c.member && c.pending ? 'You joined. Now accept the server rules in Discord.' : c.member ? 'You’re in.' : 'Join the server, then check again.';
-          if (!it.ok && cfg.discordUrl) link('Join the Discord', cfg.discordUrl, 'primary');
-          if (!it.ok) btn('Check again', 'ghost', () => runCheck(true));
-        } else hint.textContent = it.ok ? 'You have it.' : c.member ? 'You don’t have this role yet.' : 'Join the server first.';
-      } else if (it.id === 'x') {
-        const x = progress.x || {};
-        if (it.ok) {
-          const h = auth && !dcOn ? auth.user.username : x.handle;
-          hint.textContent = '@' + h + (auth || x.verified ? ' · verified. Come back any time to check your spot.' : '');
-          btn(dcOn ? 'Change' : 'Not you? Log out', 'ghost', () => { if (!dcOn) { logout(); toast('Logged out'); return; } progress.x = null; req.xCode = ''; saveProgress({ x: null }); drawAll(); });
-        }
-        else if (dcOn && !auth) hint.textContent = 'Connect Discord first. Your X account gets linked to it.';
-        else if (req.xCode && x.handle) {
-          hint.innerHTML = 'Post this code from <b></b>, then paste the link to your post.';
-          hint.querySelector('b').textContent = '@' + x.handle;
-          const code = el('code', 'rq-code'); code.textContent = req.xCode; act.appendChild(code);
-          const text = 'Applying for the ' + (cfg.name || '') + ' whitelist ' + req.xCode + (posts[0] ? ' ' + posts[0].url : ' ' + location.href.split('#')[0]);
-          link('Post it on X', 'https://x.com/intent/post?text=' + encodeURIComponent(text), 'primary');
-          const inp = el('input', 'rq-input'); inp.id = 'rq-xu'; inp.placeholder = 'https://x.com/you/status/…'; inp.value = req.tweet; inp.autocomplete = 'off'; act.appendChild(inp);
-          btn(req.xBusy ? 'Checking…' : 'Verify', 'primary', verifyX).disabled = req.xBusy;
-          btn('Use another handle', 'ghost', () => { req.xCode = ''; req.xErr = ''; drawAll(); });
-        } else {
-          hint.textContent = !cfg.sheetEndpoint && dcOn ? 'Type your X handle.' : dcOn ? 'Prove it’s yours: you’ll post a one-time code from it.' : 'Prove it’s yours by posting a one-time code. This is also your login: come back any time to check your spot.';
-          const inp = el('input', 'rq-input'); inp.id = 'rq-xh'; inp.placeholder = '@yourhandle'; inp.value = x.handle ? '@' + x.handle : ''; inp.autocomplete = 'off'; act.appendChild(inp);
-          btn(req.xBusy ? 'One sec…' : cfg.sheetEndpoint || !dcOn ? 'Get my code' : 'Save', 'primary', getXCode).disabled = req.xBusy;
-        }
-        if (req.xErr) { const e = el('small', 'req-err'); e.textContent = req.xErr; act.appendChild(e); }
-      } else if (it.id === 'soon') {
-        hint.textContent = it.hint;
-      } else if (it.id === 'follow') {
-        hint.textContent = it.ok ? 'Followed.' : 'Opens X. Come back here after.';
-        link(it.ok ? 'Open @' + xh : 'Follow @' + xh, 'https://x.com/intent/follow?screen_name=' + encodeURIComponent(xh), it.ok ? 'ghost' : 'primary', () => markTask('follow'));
-      } else if (it.id === 'post') {
-        const p = it.post, liked = (t.like || {})[p.id], rt = (t.repost || {})[p.id];
-        hint.textContent = it.ok ? 'Liked and reposted.' : 'Each button opens X. Come back here after.';
-        link(liked ? '♥ Liked' : '♡ Like', 'https://x.com/intent/like?tweet_id=' + p.id, liked ? 'ghost' : 'primary', () => markTask('like', p.id));
-        link(rt ? '⟲ Reposted' : '⟲ Repost', 'https://x.com/intent/retweet?tweet_id=' + p.id, rt ? 'ghost' : 'primary', () => markTask('repost', p.id));
-        keepEmbeds.push([li.querySelector('.req-body'), embedFor(p)]);
+    const step = (n, title, state) => {
+      // the same classes as the old checklist, so each site's theme styles the steps its own way
+      const li = el('li', 'req st ' + (state === 'ok' ? 'ok' : state === 'off' ? 'wait st-off' : 'wait'));
+      li.innerHTML = '<span class="req-n">' + n + '</span><div class="req-body"><b class="req-label st-t"></b><div class="st-c"></div></div><span class="req-mark" aria-hidden="true"></span>';
+      li.querySelector('.st-t').textContent = title; list.appendChild(li);
+      return li.querySelector('.st-c');
+    };
+    const row = (box) => { const r = el('div', 'st-row'); box.appendChild(r); return r; };
+    const line = (box, cls, text) => { const p = el('p', 'st-line ' + (cls || '')); p.textContent = text; box.appendChild(p); return p; };
+    const btn = (box, text, cls, fn) => { const b = el('button', 'btn ' + (cls || '')); b.type = 'button'; b.textContent = text; if (fn) b.onclick = fn; box.appendChild(b); return b; };
+    const link = (box, text, href, cls, fn) => { const x = el('a', 'btn ' + (cls || '')); x.href = href; x.target = '_blank'; x.rel = 'noopener'; x.textContent = text; if (fn) x.addEventListener('click', fn); box.appendChild(x); return x; };
+    const err = (box, text) => { if (text) { const e = el('small', 'req-err'); e.textContent = text; box.appendChild(e); } };
+
+    // 1 · Sign in with X
+    const c1 = step(1, 'Sign in with X', signed ? 'ok' : 'on');
+    if (signed) {
+      const r = row(c1), chip = el('span', 'st-chip', '<img alt=""><span></span>');
+      chip.firstChild.src = avatar(auth.user); chip.lastChild.textContent = '@' + auth.user.username; r.appendChild(chip);
+      btn(r, 'Sign out', 'ghost', () => { logout(); toast('Signed out'); });
+      const min = auth.minAge || 30, u = auth.user;
+      if (u.ageDays != null) line(c1, 'good', '✓ Account at least ' + min + ' days old (yours: ' + u.ageDays + ')');
+      else if (u.old) line(c1, 'good', '✓ Account at least ' + min + ' days old');
+    } else {
+      const x = progress.x || {};
+      if (req.xCode && x.handle) {
+        const h = line(c1, '', ''); h.innerHTML = 'Post this code from <b></b>, then paste the link to your post.'; h.querySelector('b').textContent = '@' + x.handle;
+        const r = row(c1), code = el('code', 'rq-code'); code.textContent = req.xCode; r.appendChild(code);
+        const text = 'Applying for the ' + (cfg.name || '') + ' whitelist ' + req.xCode + (posts[0] ? ' ' + posts[0].url : ' ' + location.href.split('#')[0]);
+        link(r, 'Post it on X', 'https://x.com/intent/post?text=' + encodeURIComponent(text), 'primary');
+        const r2 = row(c1), inp = el('input', 'rq-input'); inp.id = 'rq-xu'; inp.placeholder = 'https://x.com/you/status/…'; inp.value = req.tweet; inp.autocomplete = 'off'; r2.appendChild(inp);
+        btn(r2, req.xBusy ? 'Checking…' : 'Verify', 'primary', verifyX).disabled = req.xBusy;
+        btn(r2, 'Use another handle', 'ghost', () => { req.xCode = ''; req.xErr = ''; drawAll(); });
+      } else {
+        line(c1, '', 'Prove the account is yours by posting a one-time code. It’s also your login: come back any time to check your spot.');
+        const r = row(c1), inp = el('input', 'rq-input'); inp.id = 'rq-xh'; inp.placeholder = '@yourhandle'; inp.value = x.handle ? '@' + x.handle : ''; inp.autocomplete = 'off'; r.appendChild(inp);
+        btn(r, req.xBusy ? 'One sec…' : 'Get my code', 'primary', getXCode).disabled = req.xBusy;
       }
-      list.appendChild(li);
-    });
-    keepEmbeds.forEach(([body, box]) => body.appendChild(box));
-    if (window.twttr && window.twttr.widgets) keepEmbeds.forEach(([, box]) => { if (!box.querySelector('iframe')) window.twttr.widgets.load(box); });
-    const c = reqCount(), note = $('#reqs-note');
-    if (note && !cfg.sheetEndpoint && !dcOn) note.textContent = auth ? 'You’re verified. Applications open soon: come back here when they do.' : 'Applications open soon. Verify your X now so you’re ready.';
-    else if (note) note.textContent = (c.done === c.all ? 'All done. The application is unlocked below.' : c.done + ' of ' + c.all + ' done.') +
-      (cfg.xHandle || posts.length ? ' X doesn’t let sites see follows, likes or reposts, so they’re spot-checked before the list goes out.' : '');
+      err(c1, req.xErr);
+    }
+
+    // 2 · Follow, like and repost
+    const c2 = step(2, 'Follow, like and repost', joinOk ? 'ok' : signed ? 'on' : 'off');
+    if (!xh && !posts.length) line(c2, '', 'Our X account and announcement go up soon. This step unlocks then.');
+    else {
+      const p = el('p', 'st-line');
+      p.innerHTML = (xh ? 'Follow us' : 'Show some love') + (posts.length ? ', then <b>like and repost</b> ' + (posts.length > 1 ? 'the pinned posts' : '<a target="_blank" rel="noopener">the announcement</a>') : '') + '.';
+      const an = p.querySelector('a'); if (an) an.href = posts[0].url;
+      c2.appendChild(p);
+      const r = row(c2);
+      if (xh) link(r, (t.follow ? '✓ ' : '') + 'Follow @' + xh, 'https://x.com/intent/follow?screen_name=' + encodeURIComponent(xh), t.follow ? 'done' : 'primary', () => markTask('follow'));
+      posts.forEach((po, i) => {
+        const n = posts.length > 1 ? ' ' + (i + 1) : '', liked = (t.like || {})[po.id], rt = (t.repost || {})[po.id];
+        link(r, (liked ? '✓ ' : '') + 'Like' + n, 'https://x.com/intent/like?tweet_id=' + po.id, liked ? 'done' : 'primary', () => markTask('like', po.id));
+        link(r, (rt ? '✓ ' : '') + 'Repost' + n, 'https://x.com/intent/retweet?tweet_id=' + po.id, rt ? 'done' : 'primary', () => markTask('repost', po.id));
+      });
+      line(c2, 'fine', 'X doesn’t let sites see follows, likes or reposts, so accounts are checked before the snapshot.');
+    }
+
+    // 3 · Submit the wallet
+    const c3 = step(3, 'Submit your ' + (cfg.walletLabel ? cfg.walletLabel + ' ' : '') + 'wallet', a ? 'ok' : signed && joinOk && passed ? 'on' : 'off');
+    if (a) {
+      const S = BADGE[a.status] || BADGE['Under review'], r = row(c3);
+      if (req.editWallet) {
+        const inp = el('input', 'rq-input'); inp.id = 'st-wallet-new'; inp.placeholder = 'Paste your new wallet address'; inp.autocomplete = 'off'; inp.spellcheck = false; r.appendChild(inp);
+        btn(r, req.walletBusy ? 'Saving…' : 'Save', 'primary', saveWallet).disabled = req.walletBusy;
+        btn(r, 'Cancel', 'ghost', () => { req.editWallet = false; req.walletErr = ''; drawAll(); });
+        err(c3, req.walletErr);
+      } else {
+        const w = el('code', 'st-wallet'); w.textContent = shortW(a.wallet || ''); w.title = a.wallet || ''; r.appendChild(w);
+        const b = el('span', 'st-badge ' + S[0]); b.textContent = S[1]; r.appendChild(b);
+        if (cfg.open !== false) btn(r, 'Change wallet', 'ghost', () => { req.editWallet = true; drawAll(); });
+      }
+      line(c3, '', S[2]);
+      const box = el('div', 'st-done ' + S[0], '<span class="st-tick"></span><span></span>');
+      box.firstChild.textContent = S[0] === 'bad' ? '✕' : '✓'; box.lastChild.textContent = S[3]; c3.appendChild(box);
+    } else if (!passed) line(c3, '', 'Pass the game first. This step opens when you do.');
+    else if (!signed || !joinOk) line(c3, '', 'Finish steps 1 and 2 first.');
+    else {
+      c3.appendChild(form);
+      if (!cfg.sheetEndpoint) line(c3, 'fine', 'Applications open soon. You can submit once they do.');
+    }
   }
 
   // the application stays locked until every requirement is done
   function gateForm() {
-    const apply = $('#apply'), open = reqsDone();
-    apply.hidden = false;
-    apply.classList.toggle('locked', !open);
-    $('#apply-lock').hidden = open;
+    const apply = $('#apply'), open = reqsDone() && (!GAME || !!(progress.passed || piece));
+    apply.hidden = true;
     if (!standing.application) form.querySelectorAll('input,textarea,button').forEach((x) => { x.disabled = !open; });
     if (!dcOn && auth) { form.elements.x.value = '@' + auth.user.username; form.elements.x.readOnly = true; }
     else if (linkX && progress.x && progress.x.handle) { form.elements.x.value = '@' + progress.x.handle; form.elements.x.readOnly = true; }
@@ -601,7 +644,7 @@
   }
 
   async function startAccount() {
-    if (APP && cfg.sheetEndpoint && auth && !auth.session) { auth = null; localStorage.removeItem(AUTH); }
+    if (XL && cfg.sheetEndpoint && auth && !auth.session) { auth = null; localStorage.removeItem(AUTH); }
     const returned = await finishLogin();
     restore(); drawAll();
     if (returned && auth) setTimeout(() => $(location.hash || '#me').scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
@@ -620,7 +663,7 @@
   const rules = {
     wallet: (v) => (/^[A-Za-z0-9:._-]{20,120}$/.test(v) ? '' : 'Paste a full wallet address (no spaces).'),
     x: (v) => (/^@?[A-Za-z0-9_]{1,15}$/.test(v) ? '' : 'Use your X handle, like @name (letters, numbers, _).'),
-    discord: (v) => (APP ? '' : dcOn ? (auth ? '' : 'Connect your Discord.') : /^[A-Za-z0-9_.]{2,32}(#\d{4})?$/.test(v) ? '' : 'Use your Discord username (2–32 letters, numbers, _ or .).'),
+    discord: (v) => (XL ? '' : dcOn ? (auth ? '' : 'Connect your Discord.') : /^[A-Za-z0-9_.]{2,32}(#\d{4})?$/.test(v) ? '' : 'Use your Discord username (2–32 letters, numbers, _ or .).'),
     answer: (v) => (v.length >= 10 ? '' : 'Tell us a little more (at least 10 characters).')
   };
   function check(name) {
@@ -629,7 +672,9 @@
     form.querySelector('.err[data-for="' + name + '"]').textContent = msg;
     return !msg;
   }
-  if (APP) delete rules.discord;
+  if (XL) delete rules.discord;
+  // the wallet step only asks for the wallet: the X handle comes from the sign-in
+  if (STEPS) { delete rules.x; delete rules.answer; ['x', 'answer', 'discord'].forEach((n) => { const f = form.elements[n]; if (f) f.closest('label').hidden = true; }); }
   Object.keys(rules).forEach((n) => form.elements[n].addEventListener('blur', () => { if (form.elements[n].value) check(n); }));
 
   function showDone() {
@@ -637,7 +682,7 @@
     const text = 'I just applied for the ' + (cfg.name || '') + ' whitelist. ' + location.href.split('#')[0];
     $('#share-x').href = 'https://x.com/intent/post?text=' + encodeURIComponent(text);
   }
-  if (localStorage.getItem(applied) && !dcOn && !APP) {
+  if (localStorage.getItem(applied) && !dcOn && !XL) {
     showDone();
     status.textContent = 'You already applied from this device.';
   }
@@ -646,7 +691,7 @@
     e.preventDefault();
     status.className = 'status'; status.textContent = '';
     if (GAME && !piece) { status.textContent = 'Play first to get your piece.'; return; }
-    if (APP && !reqsDone()) { status.className = 'status bad'; status.textContent = 'Finish the requirements first.'; $('#tasks').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    if (STEPS && !reqsDone()) { status.className = 'status bad'; status.textContent = 'Finish the requirements first.'; $('#tasks').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     const ok = Object.keys(rules).map(check).every(Boolean);
     if (!ok) { status.className = 'status bad'; status.textContent = 'Fix the fields marked in red.'; return; }
     if (form.elements.website.value) return; // bot trap
@@ -656,7 +701,7 @@
       collection: cfg.name, slug: cfg.slug,
       wallet: form.elements.wallet.value.trim(),
       x: form.elements.x.value.trim().replace(/^@/, ''),
-      discord: APP ? '' : auth ? auth.user.username : form.elements.discord.value.trim(),
+      discord: XL ? '' : auth ? auth.user.username : form.elements.discord.value.trim(),
       session: auth && auth.session || '',
       answer: form.elements.answer.value.trim(),
       piece: piece ? piece.name : '', pieceId: piece ? piece.id || '' : '', traits: piece ? JSON.stringify(piece.traits || {}) : '',
@@ -674,10 +719,10 @@
         throw new Error(out.error || 'Something went wrong');
       }
       localStorage.setItem(applied, '1'); setTimeout(addReplay, 0);
-      if (out.application) { standing.application = out.application; drawMe(); lockForm(); }
+      if (out.application) { standing.application = out.application; drawAll(); }
       status.textContent = 'Application received.';
       showDone();
-      $('#done').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (!STEPS) $('#done').scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (err) {
       status.className = 'status bad';
       status.textContent = err.message === 'Failed to fetch' ? 'Network problem, try again.' : err.message;

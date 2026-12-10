@@ -15,5 +15,14 @@ window.SITE = {
   discordServerId: '',
   // optional: when the list comes out, shown to players who applied, e.g. 'Dec 20'
   resultsDate: '',
-  question: "Why do you want an Oddling?"
+  question: "Why do you want an Oddling?",
+  // ---- the 3-step panel (SETUP.md step 3). The backend reads this file too, so the checks can't be skipped. ----
+  // your collection's X account applicants must follow, e.g. 'grimkinnft'
+  xHandle: '',
+  // posts applicants must like and repost, e.g. ['https://x.com/grimkinnft/status/1234567890']
+  pinnedPosts: [],
+  // X accounts younger than this can't apply (0 turns the check off)
+  minXAgeDays: 30,
+  // optional word shown in step 3, e.g. 'Ordinals' gives "Submit your Ordinals wallet"
+  walletLabel: ''
 };

@@ -40,6 +40,7 @@ function doPost(e) {
     if (d.action === 'check') return reply(check(d));
     if (d.action === 'xcode') return reply(xcode(d));
     if (d.action === 'xverify') return reply(xverify(d));
+    if (d.action === 'wallet') return reply(changeWallet(d));
     return reply(apply(d));
   } catch (err) {
     if (err && err.public) return reply({ ok: false, error: err.message, code: err.code || '' });
@@ -109,7 +110,7 @@ function login(d) {
 }
 
 function issue(user) {
-  const payload = [user.id, Date.now() + SESSION_DAYS * 86400000, b64(user.username), b64(user.name), user.avatar].join('.');
+  const payload = [user.id, Date.now() + SESSION_DAYS * 86400000, b64(user.username), b64(user.name), b64(user.avatar || '')].join('.');
   return payload + '.' + sign(payload);
 }
 
@@ -119,7 +120,7 @@ function verify(session) {
   if (parts.length !== 6) throw fail('Please log in again.', 'discord_reauth');
   const sig = parts.pop(), payload = parts.join('.');
   if (sign(payload) !== sig || Number(parts[1]) < Date.now()) throw fail('Please log in again.', 'discord_reauth');
-  return { id: parts[0], username: unb64(parts[2]), name: unb64(parts[3]), avatar: parts[4] };
+  return { id: parts[0], username: unb64(parts[2]), name: unb64(parts[3]), avatar: parts[4] ? unb64(parts[4]) : '' };
 }
 
 function me(d) {
@@ -182,8 +183,35 @@ function xverify(d) {
   if (author.toLowerCase() !== h.toLowerCase()) throw fail('That post was made by @' + (author || '?') + ', not @' + h + '.');
   const code = codeFor(author);
   if (String(data.html || '').indexOf(code) < 0) throw fail('The post doesn’t contain your code ' + code + '.');
-  const user = { id: 'x-' + author.toLowerCase(), username: author, name: '@' + author, avatar: '' };
-  return Object.assign({ ok: true, handle: author, session: issue(user), user: user }, standing(user, slugOf(d)));
+  // the account's picture and age come from X's public post data (the same data X's own embeds use, no API key).
+  // X doesn't share follower counts this way, so there is no follower check.
+  const prof = xProfile(t[2], author);
+  const conf = siteConfig(slugOf(d));
+  const min = conf.minXAgeDays == null ? 30 : Number(conf.minXAgeDays) || 0;
+  if (prof.days != null && min > 0 && prof.days < min)
+    throw fail('Your X account must be at least ' + min + ' days old to apply (yours: ' + prof.days + ').', 'x_too_new');
+  const user = { id: 'x-' + author.toLowerCase(), username: author, name: '@' + author, avatar: prof.avatar };
+  return Object.assign({ ok: true, handle: author, session: issue(user), user: Object.assign({ ageDays: prof.days, old: prof.old }, user), minAge: min },
+    standing(user, slugOf(d)));
+}
+
+/** Picture and account age of the post's author. Unknown values come back empty rather than failing the login. */
+function xProfile(tweetId, author) {
+  const out = { avatar: '', days: null, old: false };
+  try {
+    const token = ((Number(tweetId) / 1e15) * Math.PI).toString(36).replace(/(0+|\.)/g, '');
+    const res = UrlFetchApp.fetch('https://cdn.syndication.twimg.com/tweet-result?id=' + tweetId + '&token=' + token,
+      { muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } });
+    if (res.getResponseCode() !== 200) return out;
+    const u = (JSON.parse(res.getContentText() || '{}').user) || {};
+    if (String(u.screen_name || '').toLowerCase() !== author.toLowerCase()) return out;
+    out.avatar = String(u.profile_image_url_https || '').replace('_normal.', '_bigger.');
+    const id = BigInt(String(u.id_str || '0'));
+    // account IDs since 2013 carry their creation time; older accounts have short IDs and are years old anyway
+    if (id > 1000000000000000n) out.days = Math.floor((Date.now() - Number((id >> 22n) + 1288834974657n)) / 86400000);
+    else if (id > 0n) out.old = true;
+  } catch (e) { /* keep the login working without the extras */ }
+  return out;
 }
 
 // ---------- where an applicant stands on one site ----------
@@ -251,6 +279,26 @@ function save(d) {
   return { ok: true };
 }
 
+// ---------- change the wallet on an application (step 3's "Change wallet") ----------
+function changeWallet(d) {
+  const user = verify(d.session), slug = slugOf(d), conf = siteConfig(slug);
+  if (conf.open === false) throw fail('Applications are closed, so wallets can’t be changed now.');
+  const wallet = String(d.wallet || '').trim();
+  if (!/^[A-Za-z0-9:._-]{20,120}$/.test(wallet)) throw fail('That wallet address looks wrong.');
+  const sh = tabFor(slug);
+  if (!sh || sh.getLastRow() < 2) throw fail('Apply first.');
+  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    const rows = sh.getRange(2, 1, sh.getLastRow() - 1, HEADERS.length).getValues(), w = wallet.toLowerCase();
+    let mine = -1;
+    rows.forEach((r, i) => { if (plain(r[9]) === user.id) mine = i; });
+    if (mine < 0) throw fail('Apply first.');
+    rows.forEach((r, i) => { if (i !== mine && plain(r[1]).toLowerCase() === w) throw fail('This wallet is already on another application.'); });
+    sh.getRange(mine + 2, 2).setValue(clean(wallet, 120));
+  } finally { lock.releaseLock(); }
+  return { ok: true, application: findApplication(user.id, slug) };
+}
+
 // ---------- applications ----------
 function apply(d) {
   const user = d.session ? verify(d.session) : null;
@@ -261,7 +309,6 @@ function apply(d) {
   let x = String(d.x || '').trim().replace(/^@/, '');
   const discord = user ? (isX(user) ? '' : user.username) : String(d.discord || '').trim();
   if (!/^[A-Za-z0-9:._-]{20,120}$/.test(wallet)) throw fail('That wallet address looks wrong.');
-  if (String(d.answer || '').trim().length < 10) throw fail('Answer is too short.');
 
   // the site's requirements, checked here so they can't be skipped
   let xVerified = '', taskNote = '';
