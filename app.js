@@ -224,7 +224,7 @@
 
   // application-only sites (no game) have a requirements checklist (#tasks) instead of #play and #pass
   const GAME = !!$('#play'), STEPS = !!$('#tasks'), APP = !GAME;
-  if (GAME && STEPS) $('#pass').after($('#tasks'));
+  if (GAME && STEPS) $('#play').before($('#tasks'));
   if (GAME) $('#replay').addEventListener('click', () => {
     if (typeof WL.onReplay === 'function') WL.onReplay();
     $('#play').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -463,10 +463,23 @@
     status.textContent = 'You applied with this ' + (XL ? 'X account' : 'Discord') + ' on ' + new Date(a.at).toLocaleDateString() + '. Your status is at the top of the page.';
     showDone();
   }
+  // the game opens once the player has posted about the collection and signed in (step 1)
+  function gateGame() {
+    const stage = $('#stage'); if (!stage) return;
+    let g = stage.querySelector('.stage-gate');
+    if (auth) { if (g) g.remove(); document.querySelectorAll('a[href="#tasks"].gate-cta').forEach((a) => { a.href = '#play'; a.classList.remove('gate-cta'); }); return; }
+    if (!g) {
+      g = el('div', 'stage-gate', '<p class="big">Post first, then play</p><p class="muted"></p><button class="btn primary" type="button">Go to step 1</button>');
+      g.children[1].textContent = 'Step 1: post about ' + (cfg.name || 'us') + ' on X and paste the link. The game opens as soon as your post checks out.';
+      g.children[2].onclick = () => $('#tasks').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      stage.appendChild(g);
+    }
+    document.querySelectorAll('.hero-copy a[href="#play"]').forEach((a) => { a.href = '#tasks'; a.classList.add('gate-cta'); });
+  }
   function drawAll() {
     drawTop(); drawMe(); drawField();
     if (!auth || !standing.application) form.querySelectorAll('input,textarea,button').forEach((x) => { x.disabled = false; });
-    if (GAME && STEPS) $('#tasks').hidden = !(progress.passed || piece);
+    if (GAME && STEPS) { $('#tasks').hidden = false; gateGame(); }
     if (STEPS) { drawReqs(); gateForm(); }
     lockForm();
     if (GAME && WL.locked) { heroReplay(); addReplay(); }
