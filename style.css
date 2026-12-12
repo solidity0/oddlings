@@ -247,7 +247,9 @@ body.tv-lock{overflow:hidden}
 .tv-traits .r{grid-area:r;font:700 9px/1 ui-monospace,Menlo,Consolas,monospace;text-transform:uppercase;letter-spacing:.06em;align-self:center}
 .tv-traits .r.uncommon{color:#4fc3f7}.tv-traits .r.rare{color:#b388ff}.tv-traits .r.legendary,.tv-traits .r.epic{color:#f7931a}
 .tv-nav{display:flex;gap:8px;margin-top:auto}.tv-nav[hidden]{display:none}.tv-nav .btn{flex:1;min-height:40px}
-@media (max-width:640px){.tv{padding:0;align-items:stretch}.tv-card{grid-template-columns:1fr;border-radius:0;max-height:none;height:100%;width:100%;padding:16px 14px}.tv-art{width:min(100%,46dvh);justify-self:center}}
+/* phones: like the hub viewer - the picture full width on top, then the name and traits below it, scrolling as one
+   page. (A one-column grid squeezed the picture's row, so the art spilled under the traits.) */
+@media (max-width:640px){.tv{padding:0;align-items:stretch}.tv-card{display:flex;flex-direction:column;gap:16px;border-radius:0;max-height:none;height:100%;width:100%;padding:56px 14px 18px}.tv-card>*{flex:none}.tv-art{width:100%;max-width:520px;align-self:center}.tv-x{top:10px;right:10px}}
 
 .tv-traits .r{color:#9a9a9a}.tv-traits .r.common{color:#9aa39a}
 .tv-legend{margin:0;font-size:12px;opacity:.75}.tv-legend .r{font:700 11px/1 ui-monospace,Menlo,Consolas,monospace;text-transform:uppercase}

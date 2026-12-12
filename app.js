@@ -40,7 +40,7 @@
     oddlings: 'For the record: this patient file is a preview. Patients are assigned at random on mint day, so yours may differ.',
     afterbots: 'Reminder: choosing a bot doesn’t reserve it. Bots roll off the line at random on mint day, so yours could be a different model.',
     'ink-pups': 'Just so you know: your favourite hound isn’t held for you. Hounds are drawn at random at mint, so the one you get may look different.',
-    grimkin: 'Fair warning: your chosen GRIMKIN isn’t guaranteed. Every GRIMKIN is summoned at random on mint day, so yours may be different.'
+    grimkin: 'Fair warning: your chosen Grimkin isn’t guaranteed. Every Grimkin is summoned at random on mint day, so yours may be different.'
   };
   const pickNote = PICK_NOTE[cfg.slug] || 'Your chosen character is a preview. Mints are random, so the one you get on mint day may be different.';
   let tvList = [], tvCur = 0, tvBox = null, tvPick = null;
@@ -156,7 +156,7 @@
   // once the game is passed it can't be played again: the stage is covered by a "done" card
   const LOCK_TEXT = {
     oddlings: ['Shift complete', 'You survived the night. Your patient file is below.', 'See my patient file'],
-    grimkin: ['Crypt sealed', 'You caught your GRIMKIN. It is waiting below.', 'See my GRIMKIN']
+    grimkin: ['Crypt sealed', 'You caught your Grimkin. It is waiting below.', 'See my Grimkin']
   };
   function lockGame() {
     const stage = $('#stage'); if (!stage) return;
@@ -964,7 +964,7 @@
     oddlings: { head: 'Ward 13 · Staff file', band: 'Night watch · Clearance', stamp: 'Classified ***Do not issue***', sep: '*'.repeat(28),
       rows: [['Full name', 'name'], ['Position', 'role'], ['Status', 'status'], '-', ['X account', 'age'], ['Shifts', 'game'], ['Patient file', 'char'], '-', ['Wallet', 'wallet'], ['Filed', 'filed']], role: 'Night watch applicant' },
     grimkin: { head: 'Hunter’s record', band: 'Crypt clearance', stamp: 'Property of the crypt', sep: '✝ ✝ ✝',
-      rows: [['Hunter', 'name'], ['Standing', 'status'], ['Hunt', 'game'], ['Bound GRIMKIN', 'char'], '-', ['X account', 'age'], ['Wallet', 'wallet'], ['Signed', 'filed']] },
+      rows: [['Hunter', 'name'], ['Standing', 'status'], ['Hunt', 'game'], ['Bound Grimkin', 'char'], '-', ['X account', 'age'], ['Wallet', 'wallet'], ['Signed', 'filed']] },
     freqos: { head: 'Wanted', band: 'For the whitelist', stamp: 'Reward: a Freqo', sep: '— ★ —',
       rows: [['Alias', 'name'], ['Status', 'status'], ['Rides with', 'char'], ['Wallet', 'wallet'], ['On X for', 'age'], ['Posted', 'filed']] },
     glyphs: { head: '> decode applicant', band: 'signal strength', stamp: 'end of transmission', sep: '-'.repeat(30), term: true,
