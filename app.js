@@ -181,6 +181,7 @@
       const d = el('div', 'stage-done', '<p class="big"></p><p class="muted"></p><button class="btn primary" type="button"></button>');
       d.children[0].textContent = t[0]; d.children[1].textContent = t[1]; d.children[2].textContent = t[2];
       d.children[2].onclick = () => $('#pass').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      d.children[2].classList.add('see-file');
       if (progress.hunt) { const r = el('p', 'muted lock-result'); r.textContent = 'Your result: ' + progress.hunt; d.insertBefore(r, d.children[2]); }
       // a level still to clear (e.g. Shift 3 / Tier 3 for GTD): say so and offer to resume right here
       const more = typeof WL.resumeInfo === 'function' && WL.resumeInfo();
@@ -207,7 +208,8 @@
   // before that a level still to clear gets Continue instead
   const topCleared = () => typeof WL.resumeInfo === 'function' && !WL.resumeInfo();
   const posted = () => !!(progress.charPost && progress.charPost.url);
-  const canReplay = () => topCleared() && posted();
+  const canReplay = () => topCleared();
+  const hasApplied = () => !!standing.application || !!localStorage.getItem(applied);
   function heroReplay() {
     const a = document.querySelector('.hero-copy a[href="#pass"]'), had = document.querySelector('.hero-replay');
     if (had && !canReplay()) had.remove();
@@ -226,12 +228,22 @@
   function addReplay() {
     const stage = $('#stage'), d = stage && stage.querySelector('.stage-done'), had = d && d.querySelector('.replay-fun');
     if (had && !canReplay()) had.remove();
-    // cleared but not posted yet: say how replays unlock
-    const note = d && d.querySelector('.replay-note');
-    if (d && topCleared() && !posted()) { if (!note) { const n = el('p', 'muted replay-note', 'Post your character on X (step 3 of your application) to unlock replays for fun.'); d.appendChild(n); } }
-    else if (note) note.remove();
+    // GTD earned: a reminder of what's left in the application (post on X, submit the wallet) and a button to finish it
+    d && d.querySelectorAll('.replay-note, .finish-app').forEach((n) => n.remove());
+    if (d && topCleared()) {
+      const left = [];
+      if (STEPS && !posted()) left.push('post your character on X');
+      if (!hasApplied()) left.push('submit your wallet');
+      if (left.length) {
+        const n = el('p', 'muted replay-note'); n.textContent = 'Your spot isn’t claimed yet: ' + left.join(' and ') + '.';
+        const f = el('button', 'btn primary finish-app', 'Finish my application'); f.type = 'button';
+        f.onclick = () => { const t = document.getElementById('tasks') || document.getElementById('apply'); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+        const see = d.querySelector('.see-file'); if (see) see.className = 'btn ghost see-file';
+        d.insertBefore(n, see || null); d.insertBefore(f, see || null);
+      }
+    }
     if (!d || !WL.playForFun || !canReplay() || d.querySelector('.replay-fun')) return;
-    const b = el('button', 'btn replay-fun', 'Play again for fun'); b.type = 'button';
+    const b = el('button', 'btn replay-fun', 'Keep playing for fun'); b.type = 'button';
     b.onclick = () => { unseal(); WL.playForFun(); };
     d.appendChild(b);
   }
@@ -312,6 +324,15 @@
     try { localStorage.setItem(PROG, JSON.stringify(progress)); localStorage.removeItem('wl-' + slug + '-fun'); } catch (e) { /* storage blocked */ }
     history.replaceState(null, '', location.pathname + location.search + '#play');
     setTimeout(() => toast('Game progress reset on this device.'), 800);
+  }
+  // one time per device: GTD results saved by earlier builds could be wrong (a for-fun replay counted as real), so they
+  // are cleared. The application, character and X post stay; the player lands back on the level still to clear.
+  if (!progress.gtdFix) {
+    const g = progress.game || {};
+    const claimed = /All 3 (shifts|tiers) cleared/.test(progress.hunt || '') || g.cleared || (g.tier === 2 && (g.caught || []).length >= 8);
+    if (claimed) { progress.game = { reset: true, at: Date.now() }; progress.hunt = ''; try { localStorage.removeItem('wl-' + slug + '-fun'); } catch (e) { /* */ } }
+    progress.gtdFix = 1;
+    try { localStorage.setItem(PROG, JSON.stringify(progress)); } catch (e) { /* storage blocked */ }
   }
   addEventListener('hashchange', () => { if (location.hash === '#reset-game') location.reload(); }); // typed on an open page: reload so the reset runs
   const standing = { application: null, member: auth ? auth.member : null };
