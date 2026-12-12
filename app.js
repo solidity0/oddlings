@@ -181,6 +181,7 @@
       const d = el('div', 'stage-done', '<p class="big"></p><p class="muted"></p><button class="btn primary" type="button"></button>');
       d.children[0].textContent = t[0]; d.children[1].textContent = t[1]; d.children[2].textContent = t[2];
       d.children[2].onclick = () => $('#pass').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (progress.hunt) { const r = el('p', 'muted lock-result'); r.textContent = 'Your result: ' + progress.hunt; d.insertBefore(r, d.children[2]); }
       // a level still to clear (e.g. Shift 3 / Tier 3 for GTD): say so and offer to resume right here
       const more = typeof WL.resumeInfo === 'function' && WL.resumeInfo();
       // games that ask for it skip the card and drop the player straight back into the level still to clear
@@ -304,6 +305,15 @@
   let auth = readJSON(AUTH);
   if (auth && auth.exp && auth.exp < Date.now()) { auth = null; localStorage.removeItem(AUTH); }
   let progress = readJSON(PROG) || {};
+  // #reset-game wipes this device's game run and result (never the application, character or X post), so a broken
+  // save can be cleared. It can only lower progress: a passed player lands back on the level still to clear.
+  if (location.hash === '#reset-game') {
+    progress.game = { reset: true, at: Date.now() }; progress.hunt = ''; progress.at = Date.now(); // a dated marker, so account sync keeps it over an older run
+    try { localStorage.setItem(PROG, JSON.stringify(progress)); localStorage.removeItem('wl-' + slug + '-fun'); } catch (e) { /* storage blocked */ }
+    history.replaceState(null, '', location.pathname + location.search + '#play');
+    setTimeout(() => toast('Game progress reset on this device.'), 800);
+  }
+  addEventListener('hashchange', () => { if (location.hash === '#reset-game') location.reload(); }); // typed on an open page: reload so the reset runs
   const standing = { application: null, member: auth ? auth.member : null };
   const call = async (body) => {
     const res = await fetch(cfg.sheetEndpoint, { method: 'POST', body: JSON.stringify(Object.assign({ slug, collection: cfg.name }, body)) });
