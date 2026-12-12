@@ -308,9 +308,7 @@
     b.querySelector('.big').innerHTML = '<span class="nw-kick">Night watch</span>' + sn + ' <span class="nw-diff"><i class="nw-dot">· </i>' + sd + '</span>';
     b.querySelector('.nw-tip').textContent = tips[shift];
     const sp = el('p', 'nw-prize-card', '<b></b> <span></span>'); sp.firstChild.textContent = prize[0]; sp.lastChild.textContent = prize[1];
-    // the three shifts with what each is worth, like the Grimkins tier list
-    const list = el('ul', 'nw-shifts', SHIFTS.map((X, j) => '<li class="' + (j < shift && !fun ? 'ok' : j === shift ? 'on' : '') + '">' + X.name + (j ? ' <b class="nw-tag">' + (j === 1 ? 'FCFS' : 'GTD') + '</b>' : '') + '</li>').join(''));
-    b.querySelector('.big').after(list); list.after(sp);
+    b.querySelector('.big').after(sp);
     b.querySelector('button').onclick = () => { b.remove(); scene.classList.remove('paused'); enterFull(); playing = true; t0 = performance.now(); last = 0; nextGlitch = t0 + 1500; };
   }
   WL.onReplay = () => { fun = true; shift = 0; start(); };
