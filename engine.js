@@ -1243,6 +1243,7 @@ function renderFromTraits(picks, index, seed, opts) {
   if(headShape.id==='wide')      { headRx=82; headRy=76; }  // was 88x68: looked squashed flat
   if(headShape.id==='sunken')    { headRx=64; headRy=76; }
   if(headShape.id==='abstract')  { headRx=76+rng()*16; headRy=84+rng()*16; }
+  headRy+=10;  // heads read squashed (the rough outline flattens them): a bit taller across the board
 
   let headPath;
   if(headShape.id==='square'){
@@ -1277,8 +1278,9 @@ function renderFromTraits(picks, index, seed, opts) {
   // v3 portrait crop: head-and-shoulders framing (the whole stage is still drawn; the viewBox zooms in)
   // zoom adapts to the character: big heads and tall/wide hair get a looser crop so nothing is cut off
   const tallHair = ['tentacles','long_wild','dreads','bush','mohawk','horns','horns_red','spiky'].includes(hair.id);
-  const VB = Math.min(470, 392 + Math.max(0, headRy - 80) * 1.6 + Math.max(0, headRx - 72) * 1.2 + (tallHair ? 40 : 0));
-  const VB_X = cx - VB / 2, VB_Y = Math.max(0, (cy - 22) - VB / 2);
+  // tighter than before so the head is bigger in frame and less of the long body shows below it
+  const VB = Math.min(440, 366 + Math.max(0, headRy - 90) * 1.6 + Math.max(0, headRx - 72) * 1.2 + (tallHair ? 34 : 0));
+  const VB_X = cx - VB / 2, VB_Y = Math.max(0, (cy - 30) - VB / 2);
   const accent=eyeColor.hex, lightBg=!isDark;
   // stark whites become warm paper; darks stay as they are
   const paper = lightBg && background.bg !== '#888888' ? '#F1EBDF' : background.bg;
