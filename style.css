@@ -336,17 +336,19 @@ body.tv-lock{overflow:hidden}
 .file-afterbots .file-row dt{color:#6e5e4a}
 .file-afterbots .file-x{background:#ffc21a}
 
-/* Ink Hounds: adoption certificate */
-.file-ink-pups{background:#fff6e0;color:#1d1a39;border:4px double #ff4f8b;border-radius:22px;outline:6px solid #ffcc33;outline-offset:-14px;padding:30px 26px 22px}
-.file-ink-pups .file-head{text-align:center;color:#ff4f8b;font-size:20px;letter-spacing:.08em}
-.file-ink-pups .file-pic{border-radius:18px;border:4px solid #1d1a39}
-.file-ink-pups .file-char{border-radius:50%;border-color:#ff4f8b;background:#fff}
-.file-ink-pups .file-band{justify-content:center;background:#1d1a39;color:#ffcc33;border-radius:999px}
+/* Ink Hounds: a kennel-ledger entry, dark paper, ruled, one red mark */
+.file-ink-pups{background:#11100e;color:#ece6da;border:1px solid #ece6da33;border-radius:0;outline:1px solid #ece6da14;outline-offset:-8px;padding:30px 26px 22px;font-family:Inter,system-ui,sans-serif}
+.file-ink-pups .file-head{text-align:center;color:#ece6da;font:400 24px/1 'IM Fell English SC',serif;letter-spacing:.06em}
+.file-ink-pups .file-pic{border-radius:0;border:1px solid #ece6da33}
+.file-ink-pups .file-char{border-radius:0;border-color:#c8141e;background:#000}
+.file-ink-pups .file-band{justify-content:center;background:none;color:#c8141e;border-top:1px solid #ece6da26;border-bottom:1px solid #ece6da26;border-radius:0;letter-spacing:.2em;text-transform:uppercase}
 .file-ink-pups .file-band em{display:none}
-.file-ink-pups .file-name{display:block;text-align:center;color:#ff4f8b;font-family:inherit}
-.file-ink-pups .file-stamp{text-align:center;color:#ff4f8b}
-.file-ink-pups .file-sep{opacity:1}
-.file-ink-pups .file-state{display:block;width:max-content;margin-left:auto!important;margin-right:auto!important;border-radius:999px}
+.file-ink-pups .file-name{display:block;text-align:center;color:#ece6da;font:400 22px/1.1 'IM Fell English SC',serif}
+.file-ink-pups .file-stamp{text-align:center;color:#c8141e;font:italic 400 16px 'IM Fell English',serif}
+.file-ink-pups .file-sep{opacity:.6;color:#c8141e}
+.file-ink-pups .file-row{border-bottom:1px solid #ece6da1f}
+.file-ink-pups .file-row dt{color:#ece6da88}
+.file-ink-pups .file-state{display:block;width:max-content;margin-left:auto!important;margin-right:auto!important;border-radius:0}
 .file-grimkin .file-x{top:30px;right:30px;background:#8dff3d22;color:#8dff3d}
 
 /* top button: a shorter label on phones so it never gets cut off */

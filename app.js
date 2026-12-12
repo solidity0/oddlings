@@ -39,7 +39,7 @@
     glyphs: 'Note: this glyph is only a preview. Every glyph is decoded fresh at mint, so yours isn’t guaranteed to match.',
     oddlings: 'For the record: this patient file is a preview. Patients are assigned at random on mint day, so yours may differ.',
     afterbots: 'Reminder: choosing a bot doesn’t reserve it. Bots roll off the line at random on mint day, so yours could be a different model.',
-    'ink-pups': 'Just so you know: your favourite pup isn’t held for you. Pups are drawn at random at mint, so the one you adopt may look different.',
+    'ink-pups': 'Just so you know: your favourite hound isn’t held for you. Hounds are drawn at random at mint, so the one you get may look different.',
     grimkin: 'Fair warning: your chosen GRIMKIN isn’t guaranteed. Every GRIMKIN is summoned at random on mint day, so yours may be different.'
   };
   const pickNote = PICK_NOTE[cfg.slug] || 'Your chosen character is a preview. Mints are random, so the one you get on mint day may be different.';
@@ -974,8 +974,8 @@
       rows: [['handle', 'name'], ['status', 'status'], ['glyph', 'char'], ['wallet', 'wallet'], ['x_age', 'age'], ['logged', 'filed']] },
     afterbots: { head: 'Unit registration', band: 'Assembly clearance', stamp: 'Factory record · Do not remove', sep: '▮▮▮▮▮▮▮▮▮▮▮▮',
       rows: [['Operator', 'name'], ['Status', 'status'], ['Assigned bot', 'char'], ['Wallet', 'wallet'], ['X account', 'age'], ['Logged', 'filed']] },
-    'ink-pups': { head: 'Adoption certificate', band: 'Good-human level', stamp: 'Pup adoption office', sep: '🐾 🐾 🐾',
-      rows: [['Adopter', 'name'], ['Status', 'status'], ['Pup', 'char'], ['Wallet', 'wallet'], ['X account', 'age'], ['Applied', 'filed']] }
+    'ink-pups': { head: 'Kennel ledger', band: 'Entry', stamp: 'Recorded in ink', sep: '— ✦ —',
+      rows: [['Name', 'name'], ['Status', 'status'], ['Hound', 'char'], ['Wallet', 'wallet'], ['X account', 'age'], ['Applied', 'filed']] }
   };
   const FILE_STATUS = { 'Under review': ['wait', 'In progress'], 'Whitelisted': ['good', 'Whitelisted'], 'GTD': ['good', 'Selected · GTD'], 'FCFS': ['good', 'Selected · FCFS'], 'Waitlist': ['wait', 'Waitlist'], 'Not selected': ['bad', 'Not selected'] };
   let fileBox = null;
