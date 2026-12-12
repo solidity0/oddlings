@@ -181,9 +181,19 @@
       const d = el('div', 'stage-done', '<p class="big"></p><p class="muted"></p><button class="btn primary" type="button"></button>');
       d.children[0].textContent = t[0]; d.children[1].textContent = t[1]; d.children[2].textContent = t[2];
       d.children[2].onclick = () => $('#pass').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      // a level still to clear (e.g. Shift 3 / Tier 3 for GTD): say so and offer to resume right here
+      const more = typeof WL.resumeInfo === 'function' && WL.resumeInfo();
+      if (more && typeof WL.resume === 'function') {
+        d.children[0].textContent = more.title; d.children[1].textContent = more.text;
+        d.children[2].className = 'btn ghost';
+        const go = el('button', 'btn primary resume-game', more.btn); go.type = 'button';
+        go.onclick = () => { unseal(); WL.resume(); $('#play').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+        d.insertBefore(go, d.children[2]);
+      }
       stage.appendChild(d);
       addReplay();
     };
+    WL.refreshLock = () => { const d = stage.querySelector('.stage-done'); if (d && WL.locked) { d.remove(); put(); } };
     put();
     // games rebuild parts of the stage; keep the card on top whatever they do
     if (!stage._lockObs) { stage._lockObs = new MutationObserver(() => { put(); const d = stage.querySelector('.stage-done'); if (d && d !== stage.lastElementChild) stage.appendChild(d); }); stage._lockObs.observe(stage, { childList: true }); }
@@ -191,7 +201,8 @@
 
   // lift the sealed card so a passed game can be played again (for fun; the application is untouched)
   // replaying is only for players who have already applied and posted their character on X
-  const canReplay = () => !!(standing.application && progress.charPost && progress.charPost.url);
+  // anyone who has passed can replay for fun (it never touches the application); a level still to clear gets Resume instead
+  const canReplay = () => !(typeof WL.resumeInfo === 'function' && WL.resumeInfo());
   function heroReplay() {
     const a = document.querySelector('.hero-copy a[href="#pass"]'), had = document.querySelector('.hero-replay');
     if (had && !canReplay()) had.remove();

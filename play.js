@@ -293,5 +293,9 @@
   WL.playForFun = () => { fun = true; shift = 0; start(); };
   // back after a reload with the application open but Shift 3 still to clear: reopen the game there
   addEventListener('load', () => { if (picked && !cleared && WL.locked && WL.unseal) { WL.unseal(); start(); } });
+  // the "Shift complete" card: while a shift is still to clear it offers to resume at that shift
+  WL.resumeInfo = () => (!cleared && shift >= 1 && shift <= 2) ? { title: 'Shift ' + shift + ' cleared', text: 'Your application is open. Shift ' + (shift + 1) + ' is still waiting' + (shift === 2 ? ': clear it for a guaranteed spot (GTD).' : '.'), btn: 'Resume: Shift ' + (shift + 1) } : null;
+  WL.resume = () => { fun = false; start(); };
+  if (WL.refreshLock) WL.refreshLock();
   requestAnimationFrame(() => { start(); requestAnimationFrame(frame); });
 })();
