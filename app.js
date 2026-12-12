@@ -317,6 +317,14 @@
   let auth = readJSON(AUTH);
   if (auth && auth.exp && auth.exp < Date.now()) { auth = null; localStorage.removeItem(AUTH); }
   let progress = readJSON(PROG) || {};
+  // full game reset (12 Dec 2026): every saved game run, result, chosen character and character post from before this
+  // is wiped once, on this device and in the synced copy, so everyone plays from level 1. X tasks, X login and the
+  // form draft are kept. Bump WIPE to wipe again.
+  const WIPE = 'w-2026-12-12';
+  if (GAME && progress.wipe !== WIPE) {
+    progress = { tasks: progress.tasks, x: progress.x, draft: progress.draft, wipe: WIPE, gtdFix: 1, at: Date.now() };
+    try { localStorage.setItem(PROG, JSON.stringify(progress)); localStorage.removeItem('wl-' + slug + '-fun'); } catch (e) { /* storage blocked */ }
+  }
   // #reset-game wipes this device's game run and result (never the application, character or X post), so a broken
   // save can be cleared. It can only lower progress: a passed player lands back on the level still to clear.
   if (location.hash === '#reset-game') {
@@ -404,6 +412,9 @@
   // ----- progress: game passed, the chosen piece, and the form draft -----
   function mergeProgress(remote) {
     if (!remote) return;
+    // a synced copy saved before the game reset doesn't bring old runs back; this device's wiped state is pushed up instead
+    let stale = false;
+    if (GAME && remote.wipe !== WIPE) { remote = Object.assign({}, remote, { passed: false, piece: null, game: null, hunt: '', charPost: null }); stale = true; }
     const local = progress;
     if (!progress.passed && remote.passed) progress = Object.assign({}, remote, { draft: Object.assign({}, remote.draft, progress.draft) });
     else progress.draft = Object.assign({}, remote.draft, progress.draft);
@@ -414,7 +425,9 @@
     // a saved game run: the newer one wins
     const lg = local.game, rg = remote.game;
     progress.game = lg && rg ? ((rg.at || 0) > (lg.at || 0) ? rg : lg) : lg || rg || null;
+    if (GAME) progress.wipe = WIPE;
     localStorage.setItem(PROG, JSON.stringify(progress));
+    if (stale) setTimeout(pushProgress, 0);
   }
   let pushT = 0;
   function pushProgress() {

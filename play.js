@@ -110,6 +110,13 @@
     .nw-pause{background:#e9e4d8;color:#0b0b0a;border:0;padding:9px 14px;font:700 12px/1 'Courier Prime',ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase;cursor:pointer;box-shadow:3px 3px 0 #c1121f}
     .nw.paused .nw-grid{filter:blur(14px) brightness(.4)}
     .nw-prize{color:var(--accent);border:1px solid currentColor;padding:1px 5px;font-size:.85em;letter-spacing:.08em;white-space:nowrap}.nw-prize:empty{display:none}
+    /* centred, but scrolls from the top when taller than the stage (justify-content:center would cut the top off) */
+    .nw-end{justify-content:flex-start!important}.nw-end>:first-child{margin-top:auto}.nw-end>:last-child{margin-bottom:auto}
+    @media(max-width:560px){.nw-end{gap:8px!important;padding:12px!important}.nw-shifts li{padding:4px 7px;font-size:10px}.nw-shifts{gap:5px}.nw-end .nw-prize-card{margin:0 auto 4px}}
+    .nw-shifts{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:4px 0 0;padding:0;list-style:none}
+    .nw-shifts li{border:1px dashed #e9e4d855;padding:5px 9px;font:700 11px/1 'Courier Prime',monospace;letter-spacing:.1em;text-transform:uppercase;color:#b5ae9f}
+    .nw-shifts li.on{border:1px solid var(--bone);color:var(--bone)}.nw-shifts li.ok{text-decoration:line-through;opacity:.55}
+    .nw-tag{background:var(--accent);color:#fff;padding:1px 5px;margin-left:4px;letter-spacing:.08em}
     .nw-prize-card{margin:2px auto 10px;max-width:34em;font-size:13px}.nw-prize-card b{display:inline-block;background:var(--accent);color:#fff;padding:2px 8px;margin-right:6px;letter-spacing:.1em;text-transform:uppercase}`));
   stage.after(bar);
   let savedY = 0, pausedAt = 0;
@@ -301,7 +308,9 @@
     b.querySelector('.big').innerHTML = '<span class="nw-kick">Night watch</span>' + sn + ' <span class="nw-diff"><i class="nw-dot">· </i>' + sd + '</span>';
     b.querySelector('.nw-tip').textContent = tips[shift];
     const sp = el('p', 'nw-prize-card', '<b></b> <span></span>'); sp.firstChild.textContent = prize[0]; sp.lastChild.textContent = prize[1];
-    b.querySelector('.big').after(sp);
+    // the three shifts with what each is worth, like the Grimkins tier list
+    const list = el('ul', 'nw-shifts', SHIFTS.map((X, j) => '<li class="' + (j < shift && !fun ? 'ok' : j === shift ? 'on' : '') + '">' + X.name + (j ? ' <b class="nw-tag">' + (j === 1 ? 'FCFS' : 'GTD') + '</b>' : '') + '</li>').join(''));
+    b.querySelector('.big').after(list); list.after(sp);
     b.querySelector('button').onclick = () => { b.remove(); scene.classList.remove('paused'); enterFull(); playing = true; t0 = performance.now(); last = 0; nextGlitch = t0 + 1500; };
   }
   WL.onReplay = () => { fun = true; shift = 0; start(); };
