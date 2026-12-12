@@ -995,6 +995,35 @@ function liveBrows(markup, r, amp) {
   const dur = (5 + r() * 3).toFixed(2), at = (r() * 5).toFixed(2), a = amp.toFixed(1), t = (amp * 0.4).toFixed(1);
   return '<g><animateTransform attributeName="transform" type="translate" values="0 0;0 0;0 -' + a + ';0 -' + a + ';0 0;0 0;0 -' + t + ';0 0;0 0" keyTimes="0;0.3;0.36;0.5;0.56;0.72;0.75;0.78;1" dur="' + dur + 's" begin="-' + at + 's" repeatCount="indefinite"/>' + markup + '</g>';
 }
+// animate only: hair comes alive by type - flowing hair sways from the scalp, tentacles writhe, spikes and mohawks
+// bristle up and settle, a bandana flutters, horns stay rigid. Own seeded stream: stills never change, and both
+// copies of the hair (plain and face-ink) get identical motion because they are wrapped with the same seed.
+function liveHair(markup, id, cx, cy, headRx, headRy, seed) {
+  if (!markup || id === 'none' || /^horns/.test(id)) return markup;
+  const r = mulberry32(seed), t = (v) => (+v).toFixed(2), sp = '0.45 0 0.55 1';
+  const px = t(cx), py = t(cy - headRy * 0.55), dur = t(3.2 + r() * 2.2), at = t(r() * 4);
+  const rot = (a) => '<animateTransform attributeName="transform" type="rotate" values="0 ' + px + ' ' + py + ';' + t(a) + ' ' + px + ' ' + py + ';0 ' + px + ' ' + py + ';' + t(-a) + ' ' + px + ' ' + py + ';0 ' + px + ' ' + py + '" keyTimes="0;0.25;0.5;0.75;1" calcMode="spline" keySplines="' + [sp, sp, sp, sp].join(';') + '" dur="' + dur + 's" begin="-' + at + 's" repeatCount="indefinite"/>';
+  if (id === 'spiky' || id === 'mohawk') {
+    // stand up a little taller from the scalp line, then settle, now and then with a tiny shiver
+    const by = t(cy - headRy * 0.35), sy = t(1.06 + r() * 0.05);
+    return '<g><animateTransform attributeName="transform" type="translate" values="0 0;0 0;0 ' + t(-(+by) * (+sy - 1)) + ';0 0;0 0" keyTimes="0;0.4;0.55;0.7;1" calcMode="spline" keySplines="' + [sp, sp, sp, sp].join(';') + '" dur="' + dur + 's" begin="-' + at + 's" repeatCount="indefinite"/>' +
+      '<g><animateTransform attributeName="transform" type="scale" values="1 1;1 1;1 ' + sy + ';1 1;1 1" keyTimes="0;0.4;0.55;0.7;1" calcMode="spline" keySplines="' + [sp, sp, sp, sp].join(';') + '" dur="' + dur + 's" begin="-' + at + 's" repeatCount="indefinite"/>' + markup + '</g></g>';
+  }
+  const amp = id === 'tentacles' ? 5 + r() * 2 : id === 'bandana' ? 1.2 + r() * 0.6 : 2.2 + r() * 1.2;
+  return '<g>' + rot(amp) + markup + '</g>';
+}
+// animate only: mouths talk in bursts (opening and closing about their centre) with a rest between, each piece at
+// its own pace; thin line mouths also wobble a little so the motion reads
+function liveMouth(markup, id, cx, cy, seed) {
+  if (!markup) return markup;
+  const r = mulberry32(seed), t = (v) => (+v).toFixed(2), mx = t(cx), my = t(cy + 46);
+  const dur = t(2.4 + r() * 1.6), at = t(r() * 3), keys = '0;0.1;0.2;0.3;0.4;0.5;0.62;1';
+  const toothy = /grin|fangs|snarl|buck_tooth|stitched|tongue|drool/.test(id);
+  const v = ['1 1']; for (let i = 0; i < 5; i++) v.push(i % 2 ? t(1 - r() * 0.04) + ' ' + t(toothy ? 0.82 + r() * 0.08 : 0.8 + r() * 0.1) : t(1.03 + r() * 0.05) + ' ' + t(toothy ? 1.12 + r() * 0.1 : 1.3 + r() * 0.35)); v.push('1 1', '1 1');
+  const wob = toothy ? '' : '<animateTransform attributeName="transform" type="rotate" additive="sum" values="0;' + t(4 + r() * 3) + ';0;' + t(-(3 + r() * 3)) + ';0;0" keyTimes="0;0.15;0.3;0.45;0.62;1" dur="' + dur + 's" begin="-' + at + 's" repeatCount="indefinite"/>';
+  return '<g transform="translate(' + mx + ' ' + my + ')"><g><animateTransform attributeName="transform" type="scale" values="' + v.join(';') + '" keyTimes="' + keys + '" dur="' + dur + 's" begin="-' + at + 's" repeatCount="indefinite"/>' + wob +
+    '<g transform="translate(' + t(-cx) + ' ' + t(-(cy + 46)) + ')">' + markup + '</g></g></g>';
+}
 // ---------- mouth markup ----------
 function mouthMarkup(style,cx,cy,ink,rng) {
   const my=cy+46;
@@ -1367,8 +1396,9 @@ function renderFromTraits(picks, index, seed, opts) {
   const faceInk = headFill.id==='ink_black' && !isDark ? '#e6e0d2' : ink;
   // hair strands (dreads, long hair...) are masked off around the mouth so they never cover it
   svg+=`<mask id="hm${sid}" maskUnits="userSpaceOnUse" x="${-OX}" y="0" width="${SW}" height="${H}"><rect x="${-OX}" width="${SW}" height="${H}" fill="#fff"/><ellipse cx="${cx}" cy="${cy+48}" rx="36" ry="21" fill="#000"/></mask><g mask="url(#hm${sid})">`;
-  svg+=hairMarkup(hair.id, cx, cy, headRx, headRy, ink, mulberry32((seed??0)*100003+index+7));
-  if(faceInk!==ink) svg+=`<g clip-path="url(#hw${sid})">`+hairMarkup(hair.id, cx, cy, headRx, headRy, faceInk, mulberry32((seed??0)*100003+index+7))+'</g>';
+  const hairLive = (m) => animate ? liveHair(m, hair.id, cx, cy, headRx, headRy, ((seed??0)*5813+index*197+29)>>>0) : m;
+  svg+=hairLive(hairMarkup(hair.id, cx, cy, headRx, headRy, ink, mulberry32((seed??0)*100003+index+7)));
+  if(faceInk!==ink) svg+=`<g clip-path="url(#hw${sid})">`+hairLive(hairMarkup(hair.id, cx, cy, headRx, headRy, faceInk, mulberry32((seed??0)*100003+index+7)))+'</g>';
   svg+='</g>';
   const rngN=mulberry32((seed??0)*100003+index+9);
   const noseType=Math.floor(rngN()*3);
@@ -1416,7 +1446,7 @@ function renderFromTraits(picks, index, seed, opts) {
     svg += animate && expression.id !== 'dead' ? liveBrows(brows, mulberry32((seed??0)*100003+index+4441), 3.5) : brows; }
   svg+=starburstEye(eyeL,eyeY,eyeR,eyeSpikes,eyeColor.hex,eyeColor.glow,mulberry32((seed??0)*100003+index+10),hollow,eyeStyle.id,faceInk,eyeAnimOpts);
   svg+=starburstEye(eyeR2_pos,eyeY,eyeR,eyeSpikes,eyeColor.hex,eyeColor.glow,mulberry32((seed??0)*100003+index+11),hollow,eyeStyle.id,faceInk,eyeAnimOpts);
-  svg+=mouthMarkup(mouth.id, cx, cy, faceInk, mulberry32((seed??0)*100003+index+12));
+  { const mm = mouthMarkup(mouth.id, cx, cy, faceInk, mulberry32((seed??0)*100003+index+12)); svg += animate && expression.id !== 'dead' ? liveMouth(mm, mouth.id, cx, cy, ((seed??0)*6271+index*151+41)>>>0) : mm; }
   svg+=accessoryMarkup(accessory.id, cx, cy, eyeL, eyeR2_pos, eyeY, eyeR, /scar|tattoo/.test(accessory.id)?faceInk:ink, eyeColor.hex, mulberry32((seed??0)*100003+index+13), headRy, hair.id, isOneOfOne, background.bg, clothing.id, headPath);
   if (animate) { const hm = liveHeadMove(mulberry32(((seed??0)*7717+index*131+3019)>>>0), cx, cy+headRy, 1, 0.8); svg = svg.slice(0, headMark) + hm.open + svg.slice(headMark) + hm.close; }
   svg+='</g>';
