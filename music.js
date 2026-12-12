@@ -395,8 +395,16 @@
   // where the button lives differs per site: in the top bar, or floating in a corner of the screen
   const FLOAT = { oddlings: 'l', afterbots: 'r' }[slug];
   const top = document.querySelector('.top');
-  if (FLOAT) { btn.classList.add('mu-float', 'mu-float-' + FLOAT); document.body.appendChild(btn); }
-  else if (top) top.insertBefore(btn, top.querySelector('.dc-top'));
+  // Oddlings floats only on wide screens: on phones the game fills the width and its panels would cover a floating button
+  const narrow = matchMedia('(max-width:600px)');
+  const dock = () => {
+    const fl = FLOAT && !(slug === 'oddlings' && narrow.matches);
+    btn.classList.toggle('mu-float', !!fl); btn.classList.toggle('mu-float-' + FLOAT, !!fl);
+    if (fl) document.body.appendChild(btn);
+    else if (top) top.insertBefore(btn, top.querySelector('.dc-top'));
+  };
+  dock();
+  if (FLOAT && narrow.addEventListener) narrow.addEventListener('change', dock);
   draw();
 
   // start on the first tap or key press (browsers block sound before that), unless they turned it off
