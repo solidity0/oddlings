@@ -37,8 +37,8 @@ Set these in each site's [`config.js`](config.js). The Apps Script reads the sam
 
 | Setting | What to put in |
 |---|---|
-| `xHandle` | Your collection's X account, like `'freqletsnft'` |
-| `pinnedPosts` | Links to the posts to like and repost: `['https://x.com/freqletsnft/status/1234567890']`. On X, open the post → **Share** → **Copy link** |
+| `xHandle` | Your collection's X account, like `'freqosnft'` |
+| `pinnedPosts` | Links to the posts to like and repost: `['https://x.com/freqosnft/status/1234567890']`. On X, open the post → **Share** → **Copy link** |
 | `minXAgeDays` | Youngest X account allowed to apply, in days. `30` by default; `0` turns the check off |
 | `postText` | Optional: your own words for the step 1 post. The site link, your announcement, your @handle, a #hashtag and the applicant's code are added after it automatically |
 | `walletLabel` | Optional word for step 3: `'Ordinals'` shows "Submit your Ordinals wallet" |

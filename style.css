@@ -300,16 +300,16 @@ body.tv-lock{overflow:hidden}
 .file-grimkin .file-row dt{color:#3dffb8}
 .file-grimkin .file-state{display:block;width:max-content;margin-left:auto!important;margin-right:auto!important}
 
-/* Freqlets: wanted poster on paper */
-.file-freqlets{background:#f3e7cc;color:#16130f;border:3px solid #16130f;box-shadow:8px 8px 0 #16130f;font-family:Anton,Impact,sans-serif}
-.file-freqlets .file-head{text-align:center;font:400 54px/1 Anton,Impact,sans-serif;letter-spacing:.06em;margin-bottom:6px!important}
-.file-freqlets .file-pic{border:3px solid #16130f;filter:sepia(.55) contrast(1.1)}
-.file-freqlets .file-band{justify-content:center;background:#ff5a1f;color:#16130f;border:3px solid #16130f;font-family:Anton,Impact,sans-serif;font-weight:400;letter-spacing:.1em}
-.file-freqlets .file-band em{display:none}
-.file-freqlets .file-name{display:block;text-align:center;font:400 28px/1.1 Anton,Impact,sans-serif}
-.file-freqlets .file-stamp{text-align:center;color:#ff5a1f;font-family:Anton,Impact,sans-serif;font-weight:400;font-size:20px}
-.file-freqlets .file-row dt,.file-freqlets .file-row dd{font-family:'Space Grotesk',system-ui,sans-serif}
-.file-freqlets .file-state{display:block;width:max-content;margin-left:auto!important;margin-right:auto!important}
+/* Freqos: wanted poster on paper */
+.file-freqos{background:#f3e7cc;color:#16130f;border:3px solid #16130f;box-shadow:8px 8px 0 #16130f;font-family:Anton,Impact,sans-serif}
+.file-freqos .file-head{text-align:center;font:400 54px/1 Anton,Impact,sans-serif;letter-spacing:.06em;margin-bottom:6px!important}
+.file-freqos .file-pic{border:3px solid #16130f;filter:sepia(.55) contrast(1.1)}
+.file-freqos .file-band{justify-content:center;background:#ff5a1f;color:#16130f;border:3px solid #16130f;font-family:Anton,Impact,sans-serif;font-weight:400;letter-spacing:.1em}
+.file-freqos .file-band em{display:none}
+.file-freqos .file-name{display:block;text-align:center;font:400 28px/1.1 Anton,Impact,sans-serif}
+.file-freqos .file-stamp{text-align:center;color:#ff5a1f;font-family:Anton,Impact,sans-serif;font-weight:400;font-size:20px}
+.file-freqos .file-row dt,.file-freqos .file-row dd{font-family:'Space Grotesk',system-ui,sans-serif}
+.file-freqos .file-state{display:block;width:max-content;margin-left:auto!important;margin-right:auto!important}
 
 /* Glyphs: terminal readout */
 .file-glyphs{background:#020402;color:#39ff9e;border:1px solid #39ff9e66;font-family:ui-monospace,Menlo,Consolas,monospace;text-shadow:0 0 6px #39ff9e66}
