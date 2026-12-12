@@ -410,24 +410,43 @@
   }
 
   // ----- progress: game passed, the chosen piece, and the form draft -----
+  // how far a saved run has got, for both games (Oddlings: shift/file/cleared, Grimkins: tier/catches/unlocked)
+  function runRank(g) {
+    if (!g || g.reset) return -1;
+    const lvl = typeof g.tier === 'number' ? g.tier : typeof g.shift === 'number' ? g.shift : 0;
+    return lvl * 1000 + ((g.caught || []).length * 10) + (g.unlocked || g.picked ? 500 : 0) + (g.cleared ? 900 : 0);
+  }
   function mergeProgress(remote) {
     if (!remote) return;
     // a synced copy saved before the game reset doesn't bring old runs back; this device's wiped state is pushed up instead
     let stale = false;
     if (GAME && remote.wipe !== WIPE) { remote = Object.assign({}, remote, { passed: false, piece: null, game: null, hunt: '', charPost: null }); stale = true; }
     const local = progress;
+    const lg0 = local.game, rg0 = remote.game, runBefore = JSON.stringify(lg0 || null);
     if (!progress.passed && remote.passed) progress = Object.assign({}, remote, { draft: Object.assign({}, remote.draft, progress.draft) });
     else progress.draft = Object.assign({}, remote.draft, progress.draft);
     // X tasks done on any device count; a verified X link wins over an unverified one
     const rt = remote.tasks || {}, lt = local.tasks || {};
     progress.tasks = { follow: lt.follow || rt.follow, like: Object.assign({}, rt.like, lt.like), repost: Object.assign({}, rt.repost, lt.repost) };
     progress.x = local.x && local.x.verified ? local.x : remote.x || local.x;
-    // a saved game run: the newer one wins
-    const lg = local.game, rg = remote.game;
-    progress.game = lg && rg ? ((rg.at || 0) > (lg.at || 0) ? rg : lg) : lg || rg || null;
+    // a saved game run: the one further along wins (a fresh run started on a new device never beats real progress);
+    // equal runs: the newer one. The winning run brings its result, character and character post with it.
+    const lg = lg0, rg = rg0, lr = runRank(lg), rr = runRank(rg);
+    const useRemote = rr > lr || (rr === lr && rg && (rg.at || 0) > ((lg && lg.at) || 0));
+    progress.game = useRemote ? rg : lg || rg || null;
+    if (useRemote && rr > lr) {
+      progress.hunt = remote.hunt || progress.hunt;
+      if (remote.passed) { progress.passed = true; progress.piece = remote.piece || progress.piece; }
+      if (remote.charPost && !progress.charPost) progress.charPost = remote.charPost;
+    }
     if (GAME) progress.wipe = WIPE;
     localStorage.setItem(PROG, JSON.stringify(progress));
-    if (stale) setTimeout(pushProgress, 0);
+    if (stale || lr > rr) setTimeout(pushProgress, 0);
+    // the game on screen was started from the old state: reload once so the player carries on from the synced run
+    if (GAME && useRemote && rr > lr && JSON.stringify(progress.game || null) !== runBefore) {
+      try { sessionStorage.setItem('wl-synced', '1'); } catch (e) { /* */ }
+      setTimeout(() => location.reload(), 400);
+    }
   }
   let pushT = 0;
   function pushProgress() {
@@ -664,8 +683,9 @@
     if (String(data.html || '').indexOf(code) < 0) throw new Error('The post doesn’t contain your code ' + code + '.');
     return { ok: true, handle: author, session: '', user: { id: 'x-' + author.toLowerCase(), username: author, name: '@' + author, avatar: '' } };
   }
-  async function verifyX() {
-    const url = String(($('#rq-xu') || {}).value || '').trim();
+  async function verifyX(e, again) {
+    const quiet = !!again;
+    const url = again || String(($('#rq-xu') || {}).value || '').trim();
     req.tweet = url;
     if (!tweetId(url)) { req.xErr = 'Paste the full link to your post, like https://x.com/you/status/123…'; return drawAll(); }
     req.xBusy = true; req.xErr = ''; drawAll();
@@ -679,9 +699,9 @@
         standing.application = out.application || null;
         mergeProgress(out.progress);
       }
-      saveProgress({ x: { handle: out.handle, verified: true } }); req.xCode = ''; req.tweet = ''; toast('X account verified: @' + out.handle);
+      saveProgress({ x: { handle: out.handle, verified: true, post: url } }); req.xCode = ''; req.tweet = ''; if (!quiet) toast('X account verified: @' + out.handle);
       pushProgress();
-    } catch (e) { req.xErr = e.message || 'Could not check the post, try again.'; }
+    } catch (e) { if (!quiet) req.xErr = e.message || 'Could not check the post, try again.'; }
     req.xBusy = false; drawAll();
   }
 
@@ -807,8 +827,9 @@
         const r = row(c1);
         link(r, 'Post it on X', 'https://x.com/intent/post?text=' + encodeURIComponent(text), 'primary');
         btn(r, 'Copy text', 'ghost', () => { navigator.clipboard && navigator.clipboard.writeText(text).then(() => toast('Copied. Paste it into a new post on X.')); });
-        const r2 = row(c1), inp = el('input', 'rq-input'); inp.id = 'rq-xu'; inp.placeholder = 'Paste your post link: https://x.com/you/status/…'; inp.value = req.tweet; inp.autocomplete = 'off'; r2.appendChild(inp);
+        const r2 = row(c1), inp = el('input', 'rq-input'); inp.id = 'rq-xu'; inp.placeholder = 'Paste your post link: https://x.com/you/status/…'; inp.value = req.tweet || (x.post && x.handle && !auth ? x.post : ''); inp.autocomplete = 'off'; r2.appendChild(inp);
         btn(r2, req.xBusy ? 'Checking…' : 'Check my post', 'primary', verifyX).disabled = req.xBusy;
+        line(c1, 'good', 'Posted this code before, on any device? Just paste the link to that post: no need to post again.');
         line(c1, 'fine', 'Keep the code ' + req.xCode + ' in the post: it proves the account is yours. Wrong handle? ').appendChild((() => { const b = el('button', 'st-link', 'Change it'); b.type = 'button'; b.onclick = () => { req.xCode = ''; req.xErr = ''; drawAll(); }; return b; })());
       } else {
         line(c1, '', 'Enter your X handle. You’ll get a ready-made post about ' + (cfg.name || 'us') + ' to share, then paste its link here. That’s also your login: come back any time to check your spot.');
@@ -1120,6 +1141,10 @@
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
     addEventListener('pageshow', (e) => { if (e.persisted) check(); });
   })();
+
+  // signed out because the login ran out (same device): sign straight back in with the post they already made
+  setTimeout(() => { const x = progress.x || {}; if (XL && !auth && x.verified && x.handle && x.post) verifyX(null, x.post); }, 900);
+  try { if (sessionStorage.getItem('wl-synced')) { sessionStorage.removeItem('wl-synced'); setTimeout(() => toast('Welcome back: picked up where you left off.'), 900); } } catch (e) { /* */ }
 
   window.WL = { cfg, openFile: () => openFile(), done, viewTraits, tappable, changeCharacter, current: () => piece, progress: reportProgress, huntText: () => gameProgress, addReplay, unseal,
     saveGame: (g) => saveProgress({ game: g ? Object.assign({}, g, { at: Date.now() }) : null }), savedGame: () => progress.game || null, toast, svgUrl, pretty, rnd, el, stage: $('#stage'), hint: $('#play-hint'), onReplay: null };
