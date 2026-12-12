@@ -202,9 +202,11 @@
   }
 
   // lift the sealed card so a passed game can be played again (for fun; the application is untouched)
-  // replaying is only for players who have already applied and posted their character on X
-  // anyone who has passed can replay for fun (it never touches the application); a level still to clear gets Resume instead
-  const canReplay = () => !(typeof WL.resumeInfo === 'function' && WL.resumeInfo());
+  // replay for fun only once the top level (GTD) is fully cleared AND the character is posted on X;
+  // before that a level still to clear gets Continue instead
+  const topCleared = () => typeof WL.resumeInfo === 'function' && !WL.resumeInfo();
+  const posted = () => !!(progress.charPost && progress.charPost.url);
+  const canReplay = () => topCleared() && posted();
   function heroReplay() {
     const a = document.querySelector('.hero-copy a[href="#pass"]'), had = document.querySelector('.hero-replay');
     if (had && !canReplay()) had.remove();
@@ -223,6 +225,10 @@
   function addReplay() {
     const stage = $('#stage'), d = stage && stage.querySelector('.stage-done'), had = d && d.querySelector('.replay-fun');
     if (had && !canReplay()) had.remove();
+    // cleared but not posted yet: say how replays unlock
+    const note = d && d.querySelector('.replay-note');
+    if (d && topCleared() && !posted()) { if (!note) { const n = el('p', 'muted replay-note', 'Post your character on X (step 3 of your application) to unlock replays for fun.'); d.appendChild(n); } }
+    else if (note) note.remove();
     if (!d || !WL.playForFun || !canReplay() || d.querySelector('.replay-fun')) return;
     const b = el('button', 'btn replay-fun', 'Play again for fun'); b.type = 'button';
     b.onclick = () => { unseal(); WL.playForFun(); };
@@ -681,6 +687,7 @@
         if (handle && who && who.toLowerCase() !== handle.toLowerCase()) throw new Error('That post is from @' + who + ', not @' + handle + '.');
       }
       saveProgress({ charPost: { url, piece: piece.id || piece.name } });
+      if (GAME && WL.locked) { heroReplay(); addReplay(); }
       toast('Post verified. Your wallet box is open.');
       setTimeout(openFile, 400);
     } catch (e) { req.cpErr = e.message || 'Could not check the post. Try again.'; }
@@ -1052,6 +1059,24 @@
   showProgress();
   // the character art loads after this file: redraw the steps once it's there so the character picker shows
   addEventListener('load', () => { if (STEPS) drawAll(); if (WL.locked) heroReplay(); });
+  // phones keep the page for up to 10 minutes (and longer in the back/forward cache), so a fix could take a while to arrive.
+  // Check the live page's build id on open and whenever the tab comes back, and reload onto the new one, never mid-game.
+  (function freshness() {
+    const mine = (document.querySelector('meta[name="wl-build"]') || {}).content;
+    if (!mine || location.protocol === 'file:') return;
+    const check = () => {
+      if (document.documentElement.matches('.nw-full, .gk-full')) return; // playing full screen: leave it alone
+      fetch(location.pathname, { cache: 'no-store' }).then((r) => r.text()).then((t) => {
+        const live = (t.match(/name="wl-build" content="(\w+)"/) || [])[1];
+        if (!live || live === mine || sessionStorage.getItem('wl-build-tried') === live) return;
+        sessionStorage.setItem('wl-build-tried', live); location.reload();
+      }).catch(() => {});
+    };
+    setTimeout(check, 1500);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+    addEventListener('pageshow', (e) => { if (e.persisted) check(); });
+  })();
+
   window.WL = { cfg, openFile: () => openFile(), done, viewTraits, tappable, changeCharacter, current: () => piece, progress: reportProgress, huntText: () => gameProgress, addReplay, unseal,
     saveGame: (g) => saveProgress({ game: g ? Object.assign({}, g, { at: Date.now() }) : null }), savedGame: () => progress.game || null, toast, svgUrl, pretty, rnd, el, stage: $('#stage'), hint: $('#play-hint'), onReplay: null };
 })();
