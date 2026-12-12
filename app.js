@@ -465,18 +465,12 @@
     status.textContent = 'You applied with this ' + (XL ? 'X account' : 'Discord') + ' on ' + new Date(a.at).toLocaleDateString() + '. Your status is at the top of the page.';
     showDone();
   }
-  // the game opens once the player has posted about the collection and signed in (step 1)
+  // the game is open to everyone: play first, and post on X only to claim a spot (the application form still
+  // needs step 1). A public post before even trying the game turned most visitors away.
   function gateGame() {
     const stage = $('#stage'); if (!stage) return;
-    let g = stage.querySelector('.stage-gate');
-    if (auth) { if (g) g.remove(); document.querySelectorAll('a[href="#tasks"].gate-cta').forEach((a) => { a.href = '#play'; a.classList.remove('gate-cta'); }); return; }
-    if (!g) {
-      g = el('div', 'stage-gate', '<p class="big">Post first, then play</p><p class="muted"></p><button class="btn primary" type="button">Go to step 1</button>');
-      g.children[1].textContent = 'Step 1: post about ' + (cfg.name || 'us') + ' on X and paste the link. The game opens as soon as your post checks out.';
-      g.children[2].onclick = () => $('#tasks').scrollIntoView({ behavior: 'smooth', block: 'start' });
-      stage.appendChild(g);
-    }
-    document.querySelectorAll('.hero-copy a[href="#play"]').forEach((a) => { a.href = '#tasks'; a.classList.add('gate-cta'); });
+    const g = stage.querySelector('.stage-gate'); if (g) g.remove();
+    document.querySelectorAll('a[href="#tasks"].gate-cta').forEach((a) => { a.href = '#play'; a.classList.remove('gate-cta'); });
   }
   function drawAll() {
     drawTop(); drawMe(); drawField();
@@ -642,7 +636,10 @@
   function postText(code) {
     const site = location.origin + location.pathname.replace(/index\.html$/, '');
     const tag = '#' + String(cfg.name || '').replace(/[^A-Za-z0-9]/g, '');
-    const body = cfg.postText || (cfg.name + ' whitelist is open and I’m going for a spot 👀' + (GAME ? ' Play the game and apply here:' : ' Apply here:'));
+    // after playing, the post brags about the player's result (that spreads better than a plain sign-in post)
+    const hunt = GAME && progress.hunt ? String(progress.hunt).replace(/ · /g, ', ') : '';
+    const body = hunt ? 'Just played the ' + cfg.name + ' whitelist game: ' + hunt + ' 🎮 Think you can beat it? Play and apply here:'
+      : cfg.postText || (cfg.name + ' whitelist is open and I’m going for a spot 👀' + (GAME ? ' Play the game and apply here:' : ' Apply here:'));
     return body + '\n\n' + site + (posts[0] ? '\n' + posts[0].url : '') + '\n\n' + (cfg.xHandle ? '@' + String(cfg.xHandle).replace(/^@/, '') + ' ' : '') + tag + ' ' + code;
   }
   const shortW = (w) => (w.length > 20 ? w.slice(0, 11) + '…' + w.slice(-6) : w);
@@ -1027,7 +1024,7 @@
     f.querySelector('.file-x').focus();
   }
   function closeFile() { fileBox.hidden = true; document.body.classList.remove('tv-lock'); }
-  function reportProgress(text) { gameProgress = String(text || ''); showProgress(); saveProgress({ hunt: gameProgress }); }
+  function reportProgress(text) { gameProgress = String(text || ''); showProgress(); saveProgress({ hunt: gameProgress }); if (STEPS && !auth) drawReqs(); }
   showProgress();
   // the character art loads after this file: redraw the steps once it's there so the character picker shows
   addEventListener('load', () => { if (STEPS) drawAll(); if (WL.locked) heroReplay(); });
