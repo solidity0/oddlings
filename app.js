@@ -166,8 +166,8 @@
 
   // once the game is passed it can't be played again: the stage is covered by a "done" card
   const LOCK_TEXT = {
-    oddlings: ['Shift complete', 'You survived the night. Your patient file is below.', 'See my patient file'],
-    grimkin: ['Crypt sealed', 'You caught your Grimkin. It is waiting below.', 'See my Grimkin']
+    oddlings: ['GTD spot earned', 'You cleared all 3 shifts, so your guaranteed spot is locked in. Nothing more to win here. Your patient file is below.', 'See my patient file'],
+    grimkin: ['GTD spot earned', 'You cleared all 3 tiers, so your guaranteed spot is locked in. Nothing more to win here. Your Grimkin is waiting below.', 'See my Grimkin']
   };
   function lockGame() {
     const stage = $('#stage'); if (!stage) return;
