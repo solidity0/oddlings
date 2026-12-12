@@ -62,29 +62,34 @@
 
 // ---------- live head movement (same eight moves in every generator) ----------
 // One of: sway, nod, bobble(head), look_around, double_take, hop, tick_tock, shake, each with its own
-// speed, size and timing from r (a separate seeded stream, so still art never changes).
+// speed, size and timing from r (a separate seeded stream, so still art never changes). Every move is
+// eased (spline) and unhurried: no snapping, no fast jitter.
 // k scales distances, s scales angles (head-only compositions swing less). Returns { open, close };
 // the same pair can wrap several layers (e.g. hair behind the body) and they move in step.
 var LIVE_HEAD_MOVES = ['sway', 'nod', 'bobble', 'look_around', 'double_take', 'hop', 'tick_tock', 'shake'];
 function liveHeadMove(r, px, py, k, s) {
   k = k || 1; s = s || 1;
-  var kind = LIVE_HEAD_MOVES[Math.floor(r() * LIVE_HEAD_MOVES.length)], a = (3 + r() * 5) * s, ph = (r() * 3).toFixed(2);
+  var kind = LIVE_HEAD_MOVES[Math.floor(r() * LIVE_HEAD_MOVES.length)], a = (2.5 + r() * 3.5) * s, ph = (r() * 3).toFixed(2);
   var fx = function (v) { return (+v).toFixed(2); };
   var sp = function (lo, hi) { return fx(lo + r() * (hi - lo)); };
-  var R = function (v) { return fx(v) + ' ' + fx(px) + ' ' + fx(py); };
-  var T = function (x, y) { return fx(x * k) + ' ' + fx(y * k); };
-  var rot = function (vals, dur, keys, extra) { return '<animateTransform attributeName="transform" type="rotate" values="' + vals.map(R).join(';') + '"' + (keys ? ' keyTimes="' + keys + '"' : '') + ' dur="' + dur + 's" begin="-' + ph + 's" repeatCount="indefinite"' + (extra || '') + '/>'; };
-  var mov = function (vals, dur, keys) { return '<animateTransform attributeName="transform" type="translate" values="' + vals.map(function (v) { return T(v[0], v[1]); }).join(';') + '"' + (keys ? ' keyTimes="' + keys + '"' : '') + ' dur="' + dur + 's" begin="-' + ph + 's" repeatCount="indefinite"/>'; };
+  var even = function (n) { var t = []; for (var i = 0; i < n; i++) t.push(fx(i / (n - 1))); return t.join(';'); };
+  var ease = function (n) { var t = []; for (var i = 0; i < n - 1; i++) t.push('0.45 0 0.55 1'); return t.join(';'); };
+  var anim = function (type, list, dur, keys) {
+    return '<animateTransform attributeName="transform" type="' + type + '" values="' + list.join(';') + '" keyTimes="' + (keys || even(list.length)) +
+      '" calcMode="spline" keySplines="' + ease(list.length) + '" dur="' + dur + 's" begin="-' + ph + 's" repeatCount="indefinite"/>';
+  };
+  var rot = function (vals, dur, keys) { return anim('rotate', vals.map(function (v) { return fx(v) + ' ' + fx(px) + ' ' + fx(py); }), dur, keys); };
+  var mov = function (vals, dur, keys) { return anim('translate', vals.map(function (v) { return fx(v[0] * k) + ' ' + fx(v[1] * k); }), dur, keys); };
   var ro = '', tr = '', d, kt;
   switch (kind) {
-    case 'sway': ro = rot([-a, a, -a], sp(2.4, 4.2)); break;
-    case 'nod': d = sp(1.2, 2); kt = '0;.15;.3;.42;.55;1'; ro = rot([0, a * 0.8, 0, a * 0.5, 0, 0], d, kt); tr = mov([[0, 0], [0, 3], [0, 0], [0, 2], [0, 0], [0, 0]], d, kt); break;
-    case 'bobble': ro = rot([0, a * 1.6, -a * 1.2, a * 0.8, -a * 0.45, a * 0.2, 0, 0], sp(2, 3.2), '0;.08;.18;.28;.38;.48;.58;1'); break;
-    case 'look_around': d = sp(4, 6.5); kt = '0;.1;.35;.45;.7;.8;1'; ro = rot([0, -a * 1.3, -a * 1.3, a * 1.3, a * 1.3, 0, 0], d, kt); tr = mov([[0, 0], [-4, 0], [-4, 0], [4, 0], [4, 0], [0, 0], [0, 0]], d, kt); break;
-    case 'double_take': ro = rot([0, 0, a, 0, a * 2.2, a * 2.2, 0], sp(3, 4.5), '0;.4;.45;.52;.6;.8;1'); break;
-    case 'hop': d = sp(1, 1.6); tr = mov([[0, 0], [0, -9], [0, 0], [0, 1.5], [0, 0], [0, 0]], d, '0;.2;.4;.48;.56;1'); ro = rot([0, -a * 0.4, 0, 0], d, '0;.2;.4;1'); break;
-    case 'tick_tock': ro = rot([-a, a], sp(0.8, 1.4), '', ' calcMode="discrete"'); break;
-    case 'shake': ro = rot([0, 0, -a, a, -a, a, 0, 0], sp(2.6, 4), '0;.5;.56;.62;.68;.74;.8;1'); break;
+    case 'sway': ro = rot([-a, a, -a], sp(4.5, 7)); break;
+    case 'nod': d = sp(3, 4.5); kt = '0;.2;.4;.55;.7;1'; ro = rot([0, a * 0.8, 0, a * 0.5, 0, 0], d, kt); tr = mov([[0, 0], [0, 2.5], [0, 0], [0, 1.5], [0, 0], [0, 0]], d, kt); break;
+    case 'bobble': ro = rot([0, a * 1.4, -a, a * 0.6, -a * 0.3, 0, 0], sp(4, 5.5), '0;.12;.26;.4;.54;.68;1'); break;
+    case 'look_around': d = sp(6, 9); kt = '0;.12;.38;.5;.76;.88;1'; ro = rot([0, -a * 1.2, -a * 1.2, a * 1.2, a * 1.2, 0, 0], d, kt); tr = mov([[0, 0], [-3, 0], [-3, 0], [3, 0], [3, 0], [0, 0], [0, 0]], d, kt); break;
+    case 'double_take': ro = rot([0, 0, a * 0.8, 0, a * 1.8, a * 1.8, 0], sp(5, 7), '0;.3;.4;.5;.62;.82;1'); break;
+    case 'hop': d = sp(2.4, 3.4); kt = '0;.25;.5;.6;.7;1'; tr = mov([[0, 0], [0, -6], [0, 0], [0, 1], [0, 0], [0, 0]], d, kt); ro = rot([0, -a * 0.35, 0, 0, 0, 0], d, kt); break;
+    case 'tick_tock': ro = rot([-a, -a, a, a, -a], sp(3.5, 5), '0;.35;.5;.85;1'); break; // tilt, hold, tilt the other way, hold
+    case 'shake': ro = rot([0, 0, -a * 0.8, a * 0.8, -a * 0.5, 0, 0], sp(4.5, 6), '0;.4;.5;.6;.7;.8;1'); break;
   }
   return { kind: kind, open: '<g data-move="' + kind + '">' + ro + '<g>' + tr, close: '</g></g>' };
 }
