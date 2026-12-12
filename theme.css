@@ -74,7 +74,7 @@ input:focus,textarea:focus{border-color:var(--accent);box-shadow:none;outline:no
 /* result card: a paperclipped polaroid with the file stamp on its strip, traits as a typed form */
 #pass .pass-card::before{content:'';position:absolute;z-index:4;top:-16px;left:28px;width:14px;height:48px;border:3px solid #9a9a9a;border-radius:9px;transform:rotate(-6deg)}
 #pass .pass-tag{left:50%;bottom:5px;transform:translateX(-50%) rotate(-3deg);padding:3px 10px;font:700 12px/1 'Courier Prime',monospace;letter-spacing:.22em;text-transform:uppercase;color:var(--accent);border:2px solid var(--accent);background:transparent}
-#pass .pass-name::before{content:'Patient: ';font:700 12px/1 'Courier Prime',monospace;letter-spacing:.14em;color:var(--accent);vertical-align:middle}
+#pass .pass-name::before{content:'Patient:';display:block;margin-bottom:8px;font:700 12px/1 'Courier Prime',monospace;letter-spacing:.14em;color:var(--accent)}
 /* ---- Discord, asylum style: an admission chart and a patient wristband ---- */
 .dc-top{background:#f4efe2;color:#1b1a17;border-radius:3px;font:700 13px/1 'Courier Prime',monospace;letter-spacing:.14em;text-transform:uppercase;box-shadow:0 2px 0 #c1121f}
 .dc-top svg{color:#c1121f}.dc-top img{border-radius:2px;filter:grayscale(1)}
@@ -147,3 +147,7 @@ input:focus,textarea:focus{border-color:var(--accent);box-shadow:none;outline:no
 .tv-sum-n{font:700 11px 'Courier Prime',monospace;letter-spacing:.16em;text-transform:uppercase;color:var(--accent);border:2px solid var(--accent);padding:3px 6px;opacity:1;transform:rotate(-4deg)}
 .tv-sum::after{border-color:#1b1a17}
 .tv-more[open]>.tv-sum{background:#e6d8b4}
+
+/* buttons on the paper file: dark ink so they never vanish into the page; Save image is the solid one */
+#pass .btn:not(.primary){color:#1b1a17;border-color:#1b1a17;background:#fffaf0}#pass .btn:not(.primary):hover{background:#1b1a17;color:#efe9dc}
+#pass #save-png{background:#1b1a17;color:#efe9dc;border-color:#1b1a17}#pass #save-png:hover{background:#000;color:#fff}
