@@ -89,6 +89,7 @@
   scene.innerHTML = '<div class="nw-hud"><span class="nw-shift"></span><span class="nw-clock">12:00 AM</span><span>Flash <span class="nw-charge"><i></i></span></span><span class="nw-alarm">False alarms <b>0</b> / ' + ALARMS + '</span></div><div class="nw-grid"></div>';
   stage.appendChild(scene);
   const shiftEl = scene.querySelector('.nw-shift');
+  const prizeEl = el('b', 'nw-prize'); shiftEl.after(prizeEl);
   // ---- full screen while a shift runs (like Grimkins): the four feeds fill the screen, with a slim bar underneath
   // holding Pause. Esc pauses too, and leaving the tab pauses on its own. Pausing covers the feeds, so it can't be used
   // to study who moved.
@@ -104,7 +105,9 @@
       font:700 11px/1 'Courier Prime',ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase;color:#8f897c}
     html.nw-full .toast{bottom:auto;top:calc(max(10px,env(safe-area-inset-top)) + 40px);z-index:1100}
     .nw-pause{background:#e9e4d8;color:#0b0b0a;border:0;padding:9px 14px;font:700 12px/1 'Courier Prime',ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase;cursor:pointer;box-shadow:3px 3px 0 #c1121f}
-    .nw.paused .nw-grid{filter:blur(14px) brightness(.4)}`));
+    .nw.paused .nw-grid{filter:blur(14px) brightness(.4)}
+    .nw-prize{color:var(--accent);border:1px solid currentColor;padding:1px 5px;font-size:.85em;letter-spacing:.08em;white-space:nowrap}.nw-prize:empty{display:none}
+    .nw-prize-card{margin:2px auto 10px;max-width:34em;font-size:13px}.nw-prize-card b{display:inline-block;background:var(--accent);color:#fff;padding:2px 8px;margin-right:6px;letter-spacing:.1em;text-transform:uppercase}`));
   stage.after(bar);
   let savedY = 0, pausedAt = 0;
   function enterFull() {
@@ -121,7 +124,7 @@
     if (!playing) { exitFull(); return; }
     playing = false; pausedAt = performance.now(); scene.classList.add('paused'); exitFull();
     const b = end('<p class="big">Paused</p><p class="muted"></p><button class="btn primary" type="button">Back to the monitors</button>');
-    b.querySelector('.muted').textContent = SHIFTS[shift].name + ' · ' + clock.textContent + ' · false alarms ' + alarms + ' / ' + ALARMS + '.';
+    b.querySelector('.muted').textContent = SHIFTS[shift].name + (prizeEl.textContent ? ' · playing for ' + prizeEl.textContent : '') + ' · ' + clock.textContent + ' · false alarms ' + alarms + ' / ' + ALARMS + '.';
     b.querySelector('button').onclick = () => resume(b);
   }
   function resume(b) {
@@ -284,10 +287,17 @@
   function start() {
     makeFeeds(); alarms = 0; alarmEl.textContent = '0'; charge = 0; clock.textContent = '12:00 AM';
     const S = SHIFTS[shift]; shiftEl.textContent = S.name;
+    const prize = fun ? ['Just for fun', 'No spot at stake: your application is untouched.'] : [
+      ['No spot yet', 'Clear this shift to unlock Shift 2.'],
+      ['FCFS spot', 'Clear this shift to open your application: first come, first served, with a 70% chance to mint at GTD.'],
+      ['GTD spot', 'Clear this shift for a guaranteed spot (GTD).']][shift];
+    prizeEl.textContent = fun ? '' : prize[0];
     const tips = ['A quiet night to learn the ward.', 'Busier: feeds drop faster, sometimes two at once.', 'The worst night: patients move more often and the static never lets up.'];
     const b = end('<p class="big"></p><p class="muted">Four cameras, one patient per room. When a feed glitches, the patient in it may creep closer to the camera.<br>Patients only move in the static: if someone looks bigger afterwards, tap that camera to flash them back. Tapping a room where nobody moved is a false alarm (' + ALARMS + ' and the shift is over).<br>If someone at your door moves again, they\'re out. Hold until 6 AM.</p><p class="muted nw-tip"></p><button class="btn primary" type="button">Clock in</button>');
     b.querySelector('.big').textContent = 'Night watch · ' + S.name;
     b.querySelector('.nw-tip').textContent = tips[shift];
+    const sp = el('p', 'nw-prize-card', '<b></b> <span></span>'); sp.firstChild.textContent = prize[0]; sp.lastChild.textContent = prize[1];
+    b.querySelector('.big').after(sp);
     b.querySelector('button').onclick = () => { b.remove(); scene.classList.remove('paused'); enterFull(); playing = true; t0 = performance.now(); last = 0; nextGlitch = t0 + 1500; };
   }
   WL.onReplay = () => { fun = true; shift = 0; start(); };
@@ -300,8 +310,8 @@
   const gtd = () => cleared || /All 3 shifts cleared/.test((WL.huntText && WL.huntText()) || '');
   WL.resumeInfo = () => gtd() ? null : { title: 'Shift 2 cleared', text: 'Your application is open. Shift 3 is still waiting: clear it for a guaranteed spot (GTD).', btn: 'Continue to Shift 3' };
   WL.resume = () => { fun = false; picked = true; shift = Math.max(shift, 2); start(); };
-  // applied but no GTD yet: a reload always lands back on Shift 3, never on a for-fun run from Shift 1
-  addEventListener('load', () => { if (WL.locked && !gtd() && WL.unseal) { WL.unseal(); WL.resume(); } });
+  // applied but no GTD yet: whenever the done card would show (a reload, progress synced from another device), go straight back to Shift 3
+  WL.autoResume = true;
   if (WL.refreshLock) WL.refreshLock();
   requestAnimationFrame(() => { start(); requestAnimationFrame(frame); });
 })();

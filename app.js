@@ -183,6 +183,8 @@
       d.children[2].onclick = () => $('#pass').scrollIntoView({ behavior: 'smooth', block: 'start' });
       // a level still to clear (e.g. Shift 3 / Tier 3 for GTD): say so and offer to resume right here
       const more = typeof WL.resumeInfo === 'function' && WL.resumeInfo();
+      // games that ask for it skip the card and drop the player straight back into the level still to clear
+      if (more && WL.autoResume && typeof WL.resume === 'function') { setTimeout(() => { if (WL.locked) { unseal(); WL.resume(); } }); return; }
       if (more && typeof WL.resume === 'function') {
         d.children[0].textContent = more.title; d.children[1].textContent = more.text;
         d.children[2].className = 'btn ghost';
