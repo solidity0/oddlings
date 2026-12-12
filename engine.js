@@ -1283,7 +1283,7 @@ function renderFromTraits(picks, index, seed, opts) {
   if(headShape.id==='elongated') { headRx=54; headRy=96; }
   if(headShape.id==='wide')      { headRx=82; headRy=76; }  // was 88x68: looked squashed flat
   if(headShape.id==='sunken')    { headRx=64; headRy=76; }
-  if(headShape.id==='abstract')  { headRx=76+rng()*16; headRy=84+rng()*16; }
+  if(headShape.id==='abstract')  { headRx=72+rng()*12; headRy=80+rng()*10; }  // was up to 92x100: the biggest ones swallowed the frame
   headRy+=10;  // heads read squashed (the rough outline flattens them): a bit taller across the board
 
   let headPath;
@@ -1320,8 +1320,16 @@ function renderFromTraits(picks, index, seed, opts) {
   // zoom adapts to the character: big heads and tall/wide hair get a looser crop so nothing is cut off
   const tallHair = ['tentacles','long_wild','dreads','bush','mohawk','horns','horns_red','spiky'].includes(hair.id);
   // tighter than before so the head is bigger in frame and less of the long body shows below it
-  const VB = Math.min(440, 366 + Math.max(0, headRy - 90) * 1.6 + Math.max(0, headRx - 72) * 1.2 + (tallHair ? 34 : 0));
-  const VB_X = cx - VB / 2, VB_Y = Math.max(0, (cy - 30) - VB / 2);
+  let VB = Math.min(440, 366 + Math.max(0, headRy - 90) * 1.6 + Math.max(0, headRx - 72) * 1.2 + (tallHair ? 34 : 0));
+  // frame from the real head and shoulders: always show the hair above the head and a good stretch of body below
+  // the shoulders (big heads used to push the shoulders to the bottom edge, leaving almost no body)
+  const topNeed = cy - headRy - (tallHair ? 66 : 30), shoulderY = cy + bodyRy + 22, botNeed = shoulderY + 130;
+  VB = Math.min(H, Math.max(VB, botNeed - topNeed, (bodyRy * 2) / 0.45));   // head never fills more than ~45% of the frame
+  let VB_Y = Math.max(0, (cy - 30) - VB / 2);
+  if (VB_Y + VB < botNeed) VB_Y = botNeed - VB;            // slide down so the body shows...
+  if (VB_Y > topNeed) VB_Y = Math.max(0, topNeed);         // ...but never cut the hair off
+  VB_Y = Math.min(VB_Y, H - VB);
+  const VB_X = cx - VB / 2;
   const accent=eyeColor.hex, lightBg=!isDark;
   // stark whites become warm paper; darks stay as they are
   const paper = lightBg && background.bg !== '#888888' ? '#F1EBDF' : background.bg;
