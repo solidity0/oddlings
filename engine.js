@@ -995,22 +995,34 @@ function liveBrows(markup, r, amp) {
   const dur = (5 + r() * 3).toFixed(2), at = (r() * 5).toFixed(2), a = amp.toFixed(1), t = (amp * 0.4).toFixed(1);
   return '<g><animateTransform attributeName="transform" type="translate" values="0 0;0 0;0 -' + a + ';0 -' + a + ';0 0;0 0;0 -' + t + ';0 0;0 0" keyTimes="0;0.3;0.36;0.5;0.56;0.72;0.75;0.78;1" dur="' + dur + 's" begin="-' + at + 's" repeatCount="indefinite"/>' + markup + '</g>';
 }
-// animate only: hair comes alive by type - flowing hair sways from the scalp, tentacles writhe, spikes and mohawks
-// bristle up and settle, a bandana flutters, horns stay rigid. Own seeded stream: stills never change, and both
-// copies of the hair (plain and face-ink) get identical motion because they are wrapped with the same seed.
+// animate only: every hair strand moves on its own - each sways about its own root (where it leaves the scalp) at
+// its own pace and phase, so the hair ripples instead of moving as one block. How far depends on the style:
+// tentacles writhe, long hair and dreads swing, spikes and mohawks quiver, horns stay rigid. A tentacle's suckers
+// move with their tentacle. Own seeded stream: stills never change, and both copies of the hair (plain and
+// face-ink) get identical motion because they are drawn from the same seed.
 function liveHair(markup, id, cx, cy, headRx, headRy, seed) {
   if (!markup || id === 'none' || /^horns/.test(id)) return markup;
   const r = mulberry32(seed), t = (v) => (+v).toFixed(2), sp = '0.45 0 0.55 1';
-  const px = t(cx), py = t(cy - headRy * 0.55), dur = t(3.2 + r() * 2.2), at = t(r() * 4);
-  const rot = (a) => '<animateTransform attributeName="transform" type="rotate" values="0 ' + px + ' ' + py + ';' + t(a) + ' ' + px + ' ' + py + ';0 ' + px + ' ' + py + ';' + t(-a) + ' ' + px + ' ' + py + ';0 ' + px + ' ' + py + '" keyTimes="0;0.25;0.5;0.75;1" calcMode="spline" keySplines="' + [sp, sp, sp, sp].join(';') + '" dur="' + dur + 's" begin="-' + at + 's" repeatCount="indefinite"/>';
-  if (id === 'spiky' || id === 'mohawk') {
-    // stand up a little taller from the scalp line, then settle, now and then with a tiny shiver
-    const by = t(cy - headRy * 0.35), sy = t(1.06 + r() * 0.05);
-    return '<g><animateTransform attributeName="transform" type="translate" values="0 0;0 0;0 ' + t(-(+by) * (+sy - 1)) + ';0 0;0 0" keyTimes="0;0.4;0.55;0.7;1" calcMode="spline" keySplines="' + [sp, sp, sp, sp].join(';') + '" dur="' + dur + 's" begin="-' + at + 's" repeatCount="indefinite"/>' +
-      '<g><animateTransform attributeName="transform" type="scale" values="1 1;1 1;1 ' + sy + ';1 1;1 1" keyTimes="0;0.4;0.55;0.7;1" calcMode="spline" keySplines="' + [sp, sp, sp, sp].join(';') + '" dur="' + dur + 's" begin="-' + at + 's" repeatCount="indefinite"/>' + markup + '</g></g>';
-  }
-  const amp = id === 'tentacles' ? 5 + r() * 2 : id === 'bandana' ? 1.2 + r() * 0.6 : 2.2 + r() * 1.2;
-  return '<g>' + rot(amp) + markup + '</g>';
+  const AMP = { tentacles: [6, 10], long_wild: [3, 5.5], dreads: [3, 5.5], bush: [2, 3.5], short_messy: [3, 5], spiky: [2.5, 4.5], mohawk: [2.5, 4.5], bandana: [1.5, 3] }[id] || [2, 4];
+  // split into top-level elements; a path starts a strand, anything else (suckers, beads) joins the strand before it
+  const els = []; let depth = 0, from = 0;
+  markup.replace(/<(\/?)(\w+)[^>]*?(\/?)>/g, (tag, close, name, self, at) => {
+    if (!close && depth === 0) from = at;
+    if (!close && !self) depth++;
+    if (close) depth--;
+    if (depth === 0) els.push(markup.slice(from, at + tag.length));
+    return tag;
+  });
+  if (!els.length) return markup;
+  const strands = [];
+  for (const el of els) { if (/^<path\b/.test(el) || !strands.length) strands.push([el]); else strands[strands.length - 1].push(el); }
+  return strands.map((g) => {
+    const m = / d="M ?(-?[\d.]+)[ ,](-?[\d.]+)/.exec(g[0]);
+    if (!m) return g.join('');
+    const x = t(m[1]), y = t(m[2]), a = AMP[0] + r() * (AMP[1] - AMP[0]), dir = r() < 0.5 ? 1 : -1, dur = t(2.4 + r() * 2.2), at = t(r() * 4);
+    const v = [0, a * dir, 0, -a * dir * (0.6 + r() * 0.4), 0].map((d) => t(d) + ' ' + x + ' ' + y).join(';');
+    return '<g>' + g.join('') + '<animateTransform attributeName="transform" type="rotate" values="' + v + '" keyTimes="0;0.25;0.5;0.75;1" calcMode="spline" keySplines="' + [sp, sp, sp, sp].join(';') + '" dur="' + dur + 's" begin="-' + at + 's" repeatCount="indefinite"/></g>';
+  }).join('');
 }
 // animate only: mouths talk in bursts (opening and closing about their centre) with a rest between, each piece at
 // its own pace; thin line mouths also wobble a little so the motion reads
