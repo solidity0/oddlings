@@ -1699,7 +1699,7 @@ function pickOneOfOneHeadFill(rng) {
   }
   return TRAITS.headFill.find(h=>h.id===ONE_OF_ONE_HEADFILL_WEIGHTS[0].id);
 }
-const CHAIN_THEMES = { bitcoin: '#f7931a', ethereum: '#627eea', robinhood: '#00c805' };
+const CHAIN_THEMES = { bitcoin: '#fe8b00', ethereum: '#3860fd', robinhood: '#00ba05' };
 
 
 // ---------- unique character names ----------
