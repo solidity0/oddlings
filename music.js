@@ -13,8 +13,8 @@
   // No music: each site plays its collection's own sounds. 'x' = the sound happens, 'o' = a softer one;
   // chance = how often a hit actually plays, so the scene never loops the same way twice.
   const TRACKS = {
-    // a morfit walking the dusty trail: boots on gravel, jingling spurs, wind, a crackling campfire
-    morfits: { bpm: 70, root: 57, scale: [0, 2, 3, 5, 7, 8, 10], prog: [0], gain: 3.5, vol: 0.6,
+    // a freqlet walking the dusty trail: boots on gravel, jingling spurs, wind, a crackling campfire
+    freqlets: { bpm: 70, root: 57, scale: [0, 2, 3, 5, 7, 8, 10], prog: [0], gain: 3.5, vol: 0.6,
       parts: [
         { inst: 'step', vol: 0.22, chance: 0.9, pat: ['x.......x.......', 'x.......x.......', 'x.......x.......', '................'] },
         { inst: 'spurs', vol: 0.06, chance: 0.8, pat: ['x.......x.......', 'x.......x.......', 'x.......x.......', '................'] },
@@ -72,7 +72,7 @@
         { inst: 'giggle', vol: 0.06, echo: 0.3, chance: 0.45, pat: ['................', '........x.......', '................', '................'] }
       ] }
   };
-  const track = TRACKS[slug] || TRACKS.morfits;
+  const track = TRACKS[slug] || TRACKS.freqlets;
 
   // ---------------------------------------------------------------- synth
   // a quarter second of silence (WAV), played in a loop so iPhones treat the page as media playback
@@ -214,7 +214,7 @@
       let at = t; const n = 3 + Math.floor(Math.random() * 4);
       for (let i = 0; i < n; i++) { noise(p, at, 0.012, 'highpass', 3500 + Math.random() * 2000, 1, p.vol * v * (0.6 + Math.random() * 0.4)); at += 0.045 + Math.random() * 0.06; }
     },
-    // ---- morfits
+    // ---- freqlets
     step: (p, t, v) => { noise(p, t, 0.08, 'bandpass', 600 + Math.random() * 300, 1.2, p.vol * v); noise(p, t + 0.02, 0.05, 'highpass', 3000, 0.7, p.vol * v * 0.3);
       const o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(60, t + 0.08);
       g.gain.setValueAtTime(p.vol * v * 0.6, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.1); o.connect(g); out(p, g); o.start(t); o.stop(t + 0.12); },
@@ -372,7 +372,7 @@
   const btn = document.createElement('button');
   btn.type = 'button'; btn.className = 'mu-btn';
   // each site names its sounds its own way; the icon shows on/off (a crossed-out speaker when off, moving bars when on)
-  const NAME = { morfits: 'Trail sounds', glyphs: 'audio.sys', oddlings: 'Ward sounds', afterbots: 'Factory sounds', 'ink-pups': 'Barks', grimkin: 'Night sounds' }[slug] || 'Music';
+  const NAME = { freqlets: 'Trail sounds', glyphs: 'audio.sys', oddlings: 'Ward sounds', afterbots: 'Factory sounds', 'ink-pups': 'Barks', grimkin: 'Night sounds' }[slug] || 'Music';
   // a bell everyone recognises: ringing when the music is on, crossed out (like 🔕) when it's off
   const BELL = '<path d="M12 3a6 6 0 0 0-6 6v4.2L4.3 16.6A1 1 0 0 0 5.2 18h13.6a1 1 0 0 0 .9-1.4L18 13.2V9a6 6 0 0 0-6-6z" fill="currentColor"/><path d="M9.5 19.5a2.6 2.6 0 0 0 5 0z" fill="currentColor"/>';
   btn.innerHTML = '<span class="mu-ic" aria-hidden="true">'

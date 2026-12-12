@@ -10,7 +10,7 @@
  * Logins, both turned into this script's own signed session (90 days), so nobody can apply as someone else:
  *   Game sites (Oddlings, GRIMKIN): Discord. The site gets a short-lived Discord token in the browser and sends it
  *     here; this script asks Discord who it belongs to. Tokens are only used for the request, never stored.
- *   Application sites (Morfits, Glyphs, AfterBots, Ink Pups): X. The applicant posts a one-time code from their
+ *   Application sites (Freqlets, Glyphs, AfterBots, Ink Pups): X. The applicant posts a one-time code from their
  *     X account and this script reads the post back through X's public embed (no X API key needed).
  *
  * Requirements (application sites) come from each site's own config.js, which this script reads from the live

@@ -35,7 +35,7 @@
 
   // ---------- the trait viewer: tap any character on any site to see it big with its traits ----------
   const PICK_NOTE = {
-    morfits: 'Heads up: your pick is just for fun and sharing. Every Morfit is minted at random, so the one you get on mint day may look different.',
+    freqlets: 'Heads up: your pick is just for fun and sharing. Every Freqlet is minted at random, so the one you get on mint day may look different.',
     glyphs: 'Note: this glyph is only a preview. Every glyph is decoded fresh at mint, so yours isn’t guaranteed to match.',
     oddlings: 'For the record: this patient file is a preview. Patients are assigned at random on mint day, so yours may differ.',
     afterbots: 'Reminder: choosing a bot doesn’t reserve it. Bots roll off the line at random on mint day, so yours could be a different model.',
@@ -968,7 +968,7 @@
       rows: [['Full name', 'name'], ['Position', 'role'], ['Status', 'status'], '-', ['X account', 'age'], ['Shifts', 'game'], ['Patient file', 'char'], '-', ['Wallet', 'wallet'], ['Filed', 'filed']], role: 'Night watch applicant' },
     grimkin: { head: 'Hunter’s record', band: 'Crypt clearance', stamp: 'Property of the crypt', sep: '✝ ✝ ✝',
       rows: [['Hunter', 'name'], ['Standing', 'status'], ['Hunt', 'game'], ['Bound GRIMKIN', 'char'], '-', ['X account', 'age'], ['Wallet', 'wallet'], ['Signed', 'filed']] },
-    morfits: { head: 'Wanted', band: 'For the whitelist', stamp: 'Reward: a Morfit', sep: '— ★ —',
+    freqlets: { head: 'Wanted', band: 'For the whitelist', stamp: 'Reward: a Freqlet', sep: '— ★ —',
       rows: [['Alias', 'name'], ['Status', 'status'], ['Rides with', 'char'], ['Wallet', 'wallet'], ['On X for', 'age'], ['Posted', 'filed']] },
     glyphs: { head: '> decode applicant', band: 'signal strength', stamp: 'end of transmission', sep: '-'.repeat(30), term: true,
       rows: [['handle', 'name'], ['status', 'status'], ['glyph', 'char'], ['wallet', 'wallet'], ['x_age', 'age'], ['logged', 'filed']] },
@@ -981,7 +981,7 @@
   let fileBox = null;
   function openFile() {
     if (!auth) { const t = $('#tasks'); if (t && !t.hidden) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
-    const F = FILE[slug] || FILE.morfits, a = standing.application, u = auth.user;
+    const F = FILE[slug] || FILE.freqlets, a = standing.application, u = auth.user;
     const items = reqItems(), join = items.filter((i) => i.id === 'follow' || i.id === 'post');
     const steps = [true, join.length > 0 && join.every((i) => i.ok === true), !!(progress.charPost && progress.charPost.url), !!a];
     const level = steps.filter(Boolean).length;
