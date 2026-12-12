@@ -1,6 +1,6 @@
 /* Oddlings: night watch on Ward 13. Four CCTV feeds, one patient in each room.
-   Whenever a feed glitches, the patient in it may creep one step closer to your door. Spot who moved and flash that camera
-   to drive them back. Flashing an empty threat is a false alarm (3 and the ward wakes up). If anyone reaches the door and
+   Whenever a feed glitches, the patient in it may creep one step closer to the camera. Spot who moved and flash that camera
+   to drive them back. Flashing an empty threat is a false alarm (3 and the ward wakes up). If anyone reaches the camera and
    moves again, they're out. The night speeds up as it goes. Survive until 6 AM, then take one patient file. */
 (function () {
   const G = window.InkGen, { stage, el, svgUrl, done, rnd, toast } = WL;
@@ -18,7 +18,7 @@
   const saved = WL.savedGame && WL.savedGame();
   if (saved && typeof saved.shift === 'number') { shift = Math.min(2, saved.shift); picked = !!saved.picked; cleared = !!saved.cleared; }
   const save = () => { if (!fun && WL.saveGame) WL.saveGame({ shift, picked, cleared }); };
-  // how big and where each patient sits at each step toward the camera (0 = back of the room, 3 = at your door)
+  // how big and where each patient sits at each step toward the camera (0 = back of the room, 3 = right at the camera)
   const STEP = [{ s: 0.34, y: 34 }, { s: 0.5, y: 42 }, { s: 0.7, y: 52 }, { s: 0.98, y: 60 }];
   const sfx = (n, o) => { if (window.WLMusic) WLMusic.sfx(n, o); };
   let next = 1 + (rnd() % 5000), feeds = [], t0 = 0, last = 0, playing = false, alarms = 0, charge = 0, nextGlitch = 0;
@@ -146,7 +146,7 @@
     for (let i = 0; i < FEEDS; i++) {
       const index = next++, p = G.generatePiece(index, seed, 'any', { animate: true });
       const f = el('div', 'nw-feed');
-      f.innerHTML = '<div class="nw-room"></div><div class="nw-odd"><img alt=""></div><div class="nw-tint"></div><div class="nw-scan"></div><div class="nw-static"></div><div class="nw-flash"></div><span class="nw-label"></span><span class="nw-stamp">Contained</span><span class="nw-door">At your door</span>';
+      f.innerHTML = '<div class="nw-room"></div><div class="nw-odd"><img alt=""></div><div class="nw-tint"></div><div class="nw-scan"></div><div class="nw-static"></div><div class="nw-flash"></div><span class="nw-label"></span><span class="nw-stamp">Contained</span><span class="nw-door">Too close</span>';
       f.querySelector('img').src = svgUrl(p.svg);
       f.querySelector('.nw-label').textContent = 'CAM 0' + (i + 1) + ' · ROOM ' + (130 + i);
       grid.appendChild(f);
@@ -163,7 +163,8 @@
     sfx('flashpop', { vol: 0.2 });
     f.el.classList.remove('flashed'); void f.el.offsetWidth; f.el.classList.add('flashed');
     if (f.step > 0) {
-      f.step = 0; f.dx = (Math.random() - 0.5) * 40; place(f);
+      f.step = 0; f.dx = (Math.random() - 0.5) * 40;
+      f.el.classList.add('glitch'); f.glitchEnd = performance.now() + 300; f.moveAt = 0; f.pending = 0; place(f); // they're thrown back under the static
       f.el.classList.remove('stamped'); void f.el.offsetWidth; f.el.classList.add('stamped'); sfx('hiss', { vol: 0.18 });
     } else {
       alarms++; alarmEl.textContent = alarms; sfx('buzz', { vol: 0.12 });
@@ -201,12 +202,13 @@
         for (const f of feeds) {
           if (f.moveAt && t >= f.moveAt) {
             f.moveAt = 0;
+            // only a real move changes the picture: after the static the patient is bigger. A glitch with no move leaves them exactly as they were.
             if (f.pending) {
-              if (f.step === 3) { lose('A patient walked right out your door at ' + clock.textContent + '.'); break; }
+              if (f.step === 3) { lose('A patient got right up to the camera at ' + clock.textContent + '.'); break; }
               f.step++;
+              f.dx = (Math.random() - 0.5) * (f.step === 3 ? 16 : 46);
+              place(f);
             }
-            f.dx = (Math.random() - 0.5) * (f.step === 3 ? 16 : 46); // it shifts in the room either way, so position alone gives nothing away
-            place(f);
           }
           if (f.glitchEnd && t >= f.glitchEnd) { f.glitchEnd = 0; f.el.classList.remove('glitch'); }
         }
@@ -283,7 +285,7 @@
     makeFeeds(); alarms = 0; alarmEl.textContent = '0'; charge = 0; clock.textContent = '12:00 AM';
     const S = SHIFTS[shift]; shiftEl.textContent = S.name;
     const tips = ['A quiet night to learn the ward.', 'Busier: feeds drop faster, sometimes two at once.', 'The worst night: patients move more often and the static never lets up.'];
-    const b = end('<p class="big"></p><p class="muted">Four cameras, one patient per room. When a feed glitches, the patient in it may creep closer to your door.<br>Tap the camera of anyone who came closer to flash them back. Tapping a room where nobody moved is a false alarm (' + ALARMS + ' and the shift is over).<br>If someone at your door moves again, they\'re out. Hold until 6 AM.</p><p class="muted nw-tip"></p><button class="btn primary" type="button">Clock in</button>');
+    const b = end('<p class="big"></p><p class="muted">Four cameras, one patient per room. When a feed glitches, the patient in it may creep closer to the camera.<br>Patients only move in the static: if someone looks bigger afterwards, tap that camera to flash them back. Tapping a room where nobody moved is a false alarm (' + ALARMS + ' and the shift is over).<br>If someone at your door moves again, they\'re out. Hold until 6 AM.</p><p class="muted nw-tip"></p><button class="btn primary" type="button">Clock in</button>');
     b.querySelector('.big').textContent = 'Night watch · ' + S.name;
     b.querySelector('.nw-tip').textContent = tips[shift];
     b.querySelector('button').onclick = () => { b.remove(); scene.classList.remove('paused'); enterFull(); playing = true; t0 = performance.now(); last = 0; nextGlitch = t0 + 1500; };
@@ -294,7 +296,7 @@
   // back after a reload with the application open but Shift 3 still to clear: reopen the game there
   addEventListener('load', () => { if (picked && !cleared && WL.locked && WL.unseal) { WL.unseal(); start(); } });
   // the "Shift complete" card: while a shift is still to clear it offers to resume at that shift
-  WL.resumeInfo = () => (!cleared && shift >= 1 && shift <= 2) ? { title: 'Shift ' + shift + ' cleared', text: 'Your application is open. Shift ' + (shift + 1) + ' is still waiting' + (shift === 2 ? ': clear it for a guaranteed spot (GTD).' : '.'), btn: 'Resume: Shift ' + (shift + 1) } : null;
+  WL.resumeInfo = () => (!cleared && shift >= 1 && shift <= 2) ? { title: 'Shift ' + shift + ' cleared', text: 'Your application is open. Shift ' + (shift + 1) + ' is still waiting' + (shift === 2 ? ': clear it for a guaranteed spot (GTD).' : '.'), btn: 'Continue to Shift ' + (shift + 1) } : null;
   WL.resume = () => { fun = false; start(); };
   if (WL.refreshLock) WL.refreshLock();
   requestAnimationFrame(() => { start(); requestAnimationFrame(frame); });
