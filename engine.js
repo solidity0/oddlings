@@ -1333,13 +1333,6 @@ function renderFromTraits(picks, index, seed, opts) {
   svg+=hairMarkup(hair.id, cx, cy, headRx, headRy, ink, mulberry32((seed??0)*100003+index+7));
   if(faceInk!==ink) svg+=`<g clip-path="url(#hw${sid})">`+hairMarkup(hair.id, cx, cy, headRx, headRy, faceInk, mulberry32((seed??0)*100003+index+7))+'</g>';
   svg+='</g>';
-  // brows: centred over each eye, a 6px gap above the solid top of the eye (measured per eye style:
-  // starburst / round / spiral / x ~12px above centre, large starburst ~16, hollow sockets ~20)
-  const eyeTop = eyeStyle.id === 'hollow_socket' ? 20 : eyeStyle.id === 'starburst_lg' ? 16 : 12;
-  // glasses frames reach eyeR+4 above the eye centre: keep the brows clear of the frame too
-  const browY = eyeY - Math.max(eyeTop + 6, accessory.id === 'glasses' ? eyeR + 4 + 7 : 0);
-  { const brows = expressionMod(expression.id, eyeL, eyeR2_pos, eyeY, browY, faceInk, mulberry32((seed??0)*100003+index+8));
-    svg += animate && expression.id !== 'dead' ? liveBrows(brows, mulberry32((seed??0)*100003+index+4441), 3.5) : brows; }
   const rngN=mulberry32((seed??0)*100003+index+9);
   const noseType=Math.floor(rngN()*3);
   if(noseType===0){
@@ -1376,6 +1369,14 @@ function renderFromTraits(picks, index, seed, opts) {
     eyeClearing = sock(eyeL) + sock(eyeR2_pos);
   }
   svg+=eyeClearing;
+  // brows: centred over each eye, a clear gap above the highest part of the eye (measured per eye style:
+  // starburst / round / spiral / x ~12px above centre, large starburst ~16, hollow sockets ~20),
+  // above the grey/dark socket ring when there is one, and above glasses frames (eyeR+4)
+  const eyeTop = eyeStyle.id === 'hollow_socket' ? 20 : eyeStyle.id === 'starburst_lg' ? 16 : 12;
+  const browY = eyeY - Math.max(Math.max(eyeTop, eyeR + 8) + 9, // eyeR+8: the soft glow ring around every eye
+     needsClearing ? eyeR * 1.45 * 0.95 + 9 : 0, accessory.id === 'glasses' ? eyeR + 4 + 9 : 0);
+  { const brows = expressionMod(expression.id, eyeL, eyeR2_pos, eyeY, browY, faceInk, mulberry32((seed??0)*100003+index+8));
+    svg += animate && expression.id !== 'dead' ? liveBrows(brows, mulberry32((seed??0)*100003+index+4441), 3.5) : brows; }
   svg+=starburstEye(eyeL,eyeY,eyeR,eyeSpikes,eyeColor.hex,eyeColor.glow,mulberry32((seed??0)*100003+index+10),hollow,eyeStyle.id,faceInk,eyeAnimOpts);
   svg+=starburstEye(eyeR2_pos,eyeY,eyeR,eyeSpikes,eyeColor.hex,eyeColor.glow,mulberry32((seed??0)*100003+index+11),hollow,eyeStyle.id,faceInk,eyeAnimOpts);
   svg+=mouthMarkup(mouth.id, cx, cy, faceInk, mulberry32((seed??0)*100003+index+12));
