@@ -1050,6 +1050,6 @@
   showProgress();
   // the character art loads after this file: redraw the steps once it's there so the character picker shows
   addEventListener('load', () => { if (STEPS) drawAll(); if (WL.locked) heroReplay(); });
-  window.WL = { cfg, openFile: () => openFile(), done, viewTraits, tappable, changeCharacter, current: () => piece, progress: reportProgress, addReplay, unseal,
+  window.WL = { cfg, openFile: () => openFile(), done, viewTraits, tappable, changeCharacter, current: () => piece, progress: reportProgress, huntText: () => gameProgress, addReplay, unseal,
     saveGame: (g) => saveProgress({ game: g ? Object.assign({}, g, { at: Date.now() }) : null }), savedGame: () => progress.game || null, toast, svgUrl, pretty, rnd, el, stage: $('#stage'), hint: $('#play-hint'), onReplay: null };
 })();

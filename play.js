@@ -19,7 +19,7 @@
   if (saved && typeof saved.shift === 'number') { shift = Math.min(2, saved.shift); picked = !!saved.picked; cleared = !!saved.cleared; }
   const save = () => { if (!fun && WL.saveGame) WL.saveGame({ shift, picked, cleared }); };
   // how big and where each patient sits at each step toward the camera (0 = back of the room, 3 = right at the camera)
-  const STEP = [{ s: 0.34, y: 34 }, { s: 0.5, y: 42 }, { s: 0.7, y: 52 }, { s: 0.98, y: 60 }];
+  const STEP = [{ s: 0.34, y: 34 }, { s: 0.58, y: 32 }, { s: 0.86, y: 27 }, { s: 1.22, y: 22 }]; // each step closer is a clear jump in size
   const sfx = (n, o) => { if (window.WLMusic) WLMusic.sfx(n, o); };
   let next = 1 + (rnd() % 5000), feeds = [], t0 = 0, last = 0, playing = false, alarms = 0, charge = 0, nextGlitch = 0;
 
@@ -294,10 +294,14 @@
   // after passing: replay for fun from Shift 1. The passed game, chosen file and application all stay.
   WL.playForFun = () => { fun = true; shift = 0; start(); };
   // back after a reload with the application open but Shift 3 still to clear: reopen the game there
-  addEventListener('load', () => { if (picked && !cleared && WL.locked && WL.unseal) { WL.unseal(); start(); } });
+
   // the "Shift complete" card: while a shift is still to clear it offers to resume at that shift
-  WL.resumeInfo = () => (!cleared && shift >= 1 && shift <= 2) ? { title: 'Shift ' + shift + ' cleared', text: 'Your application is open. Shift ' + (shift + 1) + ' is still waiting' + (shift === 2 ? ': clear it for a guaranteed spot (GTD).' : '.'), btn: 'Continue to Shift ' + (shift + 1) } : null;
-  WL.resume = () => { fun = false; start(); };
+  // GTD is earned only by clearing Shift 3; the result line kept with the application is the backup if the game save was lost
+  const gtd = () => cleared || /All 3 shifts cleared/.test((WL.huntText && WL.huntText()) || '');
+  WL.resumeInfo = () => gtd() ? null : { title: 'Shift 2 cleared', text: 'Your application is open. Shift 3 is still waiting: clear it for a guaranteed spot (GTD).', btn: 'Continue to Shift 3' };
+  WL.resume = () => { fun = false; picked = true; shift = Math.max(shift, 2); start(); };
+  // applied but no GTD yet: a reload always lands back on Shift 3, never on a for-fun run from Shift 1
+  addEventListener('load', () => { if (WL.locked && !gtd() && WL.unseal) { WL.unseal(); WL.resume(); } });
   if (WL.refreshLock) WL.refreshLock();
   requestAnimationFrame(() => { start(); requestAnimationFrame(frame); });
 })();
