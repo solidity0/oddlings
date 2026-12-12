@@ -5,7 +5,8 @@
 (function () {
   const G = window.InkGen, { stage, el, svgUrl, done, rnd, toast } = WL;
   const seed = rnd() % 1000000;
-  const FEEDS = 4, ALARMS = 3, RECHARGE = 800;
+  const FEEDS = 4, ALARMS = 3, RECHARGES = [800, 1200, 1700]; // the flash recharges slower in later shifts, so you have to pick who to flash
+  const RECHARGE_NOW = () => RECHARGES[shift] || 800;
   // three shifts, like GRIMKIN's tiers but gentler. Clearing Shift 2 opens the application; clearing Shift 3 is GTD.
   //   night: length (ms) · gap: time between glitches at midnight / how much shorter by 6 AM · move: chance a glitch hides a step · two: chance two feeds drop at once
   const SHIFTS = [
@@ -106,7 +107,7 @@
   function flash(f) {
     if (!playing) return;
     if (charge > 0) { toast('Flash is recharging.'); return; }
-    charge = RECHARGE;
+    charge = RECHARGE_NOW();
     sfx('flashpop', { vol: 0.2 });
     f.el.classList.remove('flashed'); void f.el.offsetWidth; f.el.classList.add('flashed');
     if (f.step > 0) {
@@ -135,7 +136,7 @@
       const S = SHIFTS[shift], NIGHT = S.night, into = t - t0, level = Math.min(1, into / NIGHT);
       const hour = Math.floor(level * 6);
       clock.textContent = (hour === 0 ? 12 : hour) + ':' + String(Math.floor((level * 360) % 60)).padStart(2, '0') + ' AM';
-      charge = Math.max(0, charge - dt); chargeEl.style.transform = `scaleX(${1 - charge / RECHARGE})`;
+      charge = Math.max(0, charge - dt); chargeEl.style.transform = `scaleX(${1 - charge / RECHARGE_NOW()})`;
       if (into >= NIGHT) win();
       else {
         if (t >= nextGlitch) {
