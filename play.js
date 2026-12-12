@@ -31,10 +31,10 @@
     .nw-grid{flex:1;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:6px;padding:6px;min-height:0}
     .nw-feed{position:relative;overflow:hidden;background:#0d0f0d;cursor:crosshair;border:1px solid #ffffff12;isolation:isolate;touch-action:manipulation;container:nwf/size}
     .nw-room{position:absolute;inset:0;background:
-      linear-gradient(#0000 55%,#ffffff07 55% 56%,#0000 56%),
+      linear-gradient(#0000 70%,#ffffff07 70% 71%,#0000 71%),
       linear-gradient(90deg,#0000 30%,#ffffff06 30% 30.6%,#0000 30.6% 69.4%,#ffffff06 69.4% 70%,#0000 70%),
       radial-gradient(ellipse at 50% 30%,#2a2e29,#101210 70%)}
-    .nw-room::before{content:'';position:absolute;left:41%;top:12%;width:18%;height:38%;border:2px solid #ffffff10;border-bottom:0;background:#080908}
+    .nw-room::before{content:'';position:absolute;left:39%;top:10%;width:22%;height:60%;border:2px solid #ffffff10;border-bottom:0;background:#080908}
     .nw-odd{position:absolute;left:50%;top:0;width:62%;aspect-ratio:1;margin-left:-31%;transform-origin:50% 0;
       -webkit-mask:radial-gradient(circle at 50% 45%,#000 38%,#0000 70%);mask:radial-gradient(circle at 50% 45%,#000 38%,#0000 70%)}
     .nw-odd img{width:100%;height:100%;display:block;filter:grayscale(.9) contrast(1.35) brightness(.72)}
