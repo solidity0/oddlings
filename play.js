@@ -81,6 +81,50 @@
   scene.innerHTML = '<div class="nw-hud"><span class="nw-shift"></span><span class="nw-clock">12:00 AM</span><span>Flash <span class="nw-charge"><i></i></span></span><span class="nw-alarm">False alarms <b>0</b> / ' + ALARMS + '</span></div><div class="nw-grid"></div>';
   stage.appendChild(scene);
   const shiftEl = scene.querySelector('.nw-shift');
+  // ---- full screen while a shift runs (like Grimkins): the four feeds fill the screen, with a slim bar underneath
+  // holding Pause. Esc pauses too, and leaving the tab pauses on its own. Pausing covers the feeds, so it can't be used
+  // to study who moved.
+  const bar = el('div', 'nw-bar', '<button type="button" class="nw-pause">❚❚ Pause</button><span>Tap a camera to flash it</span>');
+  document.head.appendChild(el('style', null, `
+    .nw-bar{display:none}
+    html.nw-full,html.nw-full body{overflow:hidden!important;overscroll-behavior:none;height:100%}
+    html.nw-full .panel,html.nw-full main,html.nw-full section{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;filter:none!important;transform:none!important;contain:none!important}
+    html.nw-full #stage{position:fixed!important;left:0;right:0;top:0;bottom:calc(52px + env(safe-area-inset-bottom));height:auto!important;min-height:0;margin:0;z-index:1000;border-radius:0;border:0;box-shadow:none}
+    html.nw-full .nw-hud{padding-top:max(10px,env(safe-area-inset-top))}
+    html.nw-full .nw-bar{display:flex;align-items:center;justify-content:center;gap:14px;position:fixed;left:0;right:0;bottom:0;z-index:1001;box-sizing:border-box;
+      height:calc(52px + env(safe-area-inset-bottom));padding:0 12px env(safe-area-inset-bottom);background:#050505;border-top:1px solid #c1121f66;
+      font:700 11px/1 'Courier Prime',ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase;color:#8f897c}
+    html.nw-full .toast{bottom:auto;top:calc(max(10px,env(safe-area-inset-top)) + 40px);z-index:1100}
+    .nw-pause{background:#e9e4d8;color:#0b0b0a;border:0;padding:9px 14px;font:700 12px/1 'Courier Prime',ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase;cursor:pointer;box-shadow:3px 3px 0 #c1121f}
+    .nw.paused .nw-grid{filter:blur(14px) brightness(.4)}`));
+  stage.after(bar);
+  let savedY = 0, pausedAt = 0;
+  function enterFull() {
+    if (document.documentElement.classList.contains('nw-full')) return;
+    savedY = scrollY; document.documentElement.classList.add('nw-full');
+  }
+  function exitFull() {
+    if (!document.documentElement.classList.contains('nw-full')) return;
+    document.documentElement.classList.remove('nw-full');
+    const top = document.querySelector('.top');
+    window.scrollTo({ top: stage.getBoundingClientRect().top + scrollY - (top ? top.offsetHeight : 0) - 8 || savedY, behavior: 'instant' });
+  }
+  function pause() {
+    if (!playing) { exitFull(); return; }
+    playing = false; pausedAt = performance.now(); scene.classList.add('paused'); exitFull();
+    const b = end('<p class="big">Paused</p><p class="muted"></p><button class="btn primary" type="button">Back to the monitors</button>');
+    b.querySelector('.muted').textContent = SHIFTS[shift].name + ' · ' + clock.textContent + ' · false alarms ' + alarms + ' / ' + ALARMS + '.';
+    b.querySelector('button').onclick = () => resume(b);
+  }
+  function resume(b) {
+    // the night carries on exactly where it stopped: every timer moves on by the paused time
+    const d = performance.now() - pausedAt;
+    t0 += d; nextGlitch += d; feeds.forEach((f) => { if (f.glitchEnd) f.glitchEnd += d; if (f.moveAt) f.moveAt += d; });
+    b.remove(); scene.classList.remove('paused'); enterFull(); last = 0; playing = true;
+  }
+  bar.querySelector('.nw-pause').onclick = pause;
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && playing) pause(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && playing) pause(); });
   const grid = scene.querySelector('.nw-grid'), clock = scene.querySelector('.nw-clock'), alarmEl = scene.querySelector('.nw-alarm b'), chargeEl = scene.querySelector('.nw-charge i');
 
   function place(f) {
@@ -166,7 +210,7 @@
   function end(html) { scene.querySelectorAll('.nw-end').forEach((n) => n.remove()); const b = el('div', 'nw-end', html); scene.appendChild(b); return b; }
 
   function lose(why) {
-    playing = false; sfx('giggle', { vol: 0.16 }); sfx('powerdown', { vol: 0.16 });
+    playing = false; exitFull(); sfx('giggle', { vol: 0.16 }); sfx('powerdown', { vol: 0.16 });
     feeds.forEach((f) => { f.el.classList.remove('glitch'); f.glitchEnd = 0; f.moveAt = 0; });
     const b = end('<p class="big">Shift over</p><p class="muted"></p><button class="btn primary" type="button"></button>');
     b.querySelector('.muted').textContent = why + ' Watch for the patient who got bigger after the static.';
@@ -193,6 +237,7 @@
   const goApply = () => { const t = document.getElementById('tasks') || document.getElementById('apply'); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
   function win() {
+    exitFull();
     playing = false; sfx('monitor', { vol: 0.14 }); sfx('charge', { vol: 0.12 });
     const was = shift;
     if (was === 0) {
@@ -233,7 +278,7 @@
     const b = end('<p class="big"></p><p class="muted">Four cameras, one patient per room. When a feed glitches, the patient in it may creep closer to your door.<br>Tap the camera of anyone who came closer to flash them back. Tapping a room where nobody moved is a false alarm (' + ALARMS + ' and the shift is over).<br>If someone at your door moves again, they\'re out. Hold until 6 AM.</p><p class="muted nw-tip"></p><button class="btn primary" type="button">Clock in</button>');
     b.querySelector('.big').textContent = 'Night watch · ' + S.name;
     b.querySelector('.nw-tip').textContent = tips[shift];
-    b.querySelector('button').onclick = () => { b.remove(); playing = true; t0 = performance.now(); last = 0; nextGlitch = t0 + 1500; };
+    b.querySelector('button').onclick = () => { b.remove(); scene.classList.remove('paused'); enterFull(); playing = true; t0 = performance.now(); last = 0; nextGlitch = t0 + 1500; };
   }
   WL.onReplay = () => { fun = true; shift = 0; start(); };
   // after passing: replay for fun from Shift 1. The passed game, chosen file and application all stay.
