@@ -5,13 +5,13 @@
 (function () {
   const G = window.InkGen, { stage, el, svgUrl, done, rnd, toast } = WL;
   const seed = rnd() % 1000000;
-  const FEEDS = 4, ALARMS = 3, RECHARGES = [800, 1200, 1700]; // the flash recharges slower in later shifts, so you have to pick who to flash
+  const FEEDS = 4, ALARMS = 3, RECHARGES = [800, 1450, 1700]; // the flash recharges slower in later shifts, so you have to pick who to flash
   const RECHARGE_NOW = () => RECHARGES[shift] || 800;
   // three shifts, like GRIMKIN's tiers but gentler. Clearing Shift 2 opens the application; clearing Shift 3 is GTD.
   //   night: length (ms) · gap: time between glitches at midnight / how much shorter by 6 AM · move: chance a glitch hides a step · two: chance two feeds drop at once
   const SHIFTS = [
     { name: 'Shift 1 · Easy', night: 50000, gap: [2800, 900], move: [0.4, 0.2], two: [0.03, 0.12] },
-    { name: 'Shift 2 · Hard', night: 62000, gap: [2400, 1200], move: [0.48, 0.3], two: [0.12, 0.35] },
+    { name: 'Shift 2 · Hard', night: 66000, gap: [2200, 1150], move: [0.52, 0.32], two: [0.2, 0.4] }, // tuned up: it played too close to Shift 1
     { name: 'Shift 3 · Difficult', night: 72000, gap: [2150, 1250], move: [0.55, 0.35], two: [0.2, 0.45] }
   ];
   let shift = 0, picked = false, cleared = false, fun = false;
