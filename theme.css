@@ -141,3 +141,9 @@ input:focus,textarea:focus{border-color:var(--accent);box-shadow:none;outline:no
 @media (max-width:560px){.gi summary{font-size:17px}#play-hint .ph{font-size:14px}#play-hint .ph b{font-size:16px}}
 
 @media (max-width:560px){.dc-top{letter-spacing:.06em;font-size:12px;padding:7px 10px}.brand{font-size:19px;letter-spacing:.08em}}
+
+/* trait drop-down: a manila folder tab from the ward's filing cabinet, with a red CONFIDENTIAL-style count stamp */
+.tv-sum{background:#d8c8a0;color:#1b1a17;border:0;border-radius:0;clip-path:polygon(0 8px,8px 0,46% 0,calc(46% + 10px) 8px,100% 8px,100% 100%,0 100%);padding:18px 14px 12px;font:400 19px/1 'Special Elite',monospace;letter-spacing:.08em;text-transform:uppercase;box-shadow:inset 0 -3px 0 #b9a77c}
+.tv-sum-n{font:700 11px 'Courier Prime',monospace;letter-spacing:.16em;text-transform:uppercase;color:var(--accent);border:2px solid var(--accent);padding:3px 6px;opacity:1;transform:rotate(-4deg)}
+.tv-sum::after{border-color:#1b1a17}
+.tv-more[open]>.tv-sum{background:#e6d8b4}

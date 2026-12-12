@@ -51,15 +51,23 @@
     if (Array.isArray(list)) { const t = list.find((x) => x && (x.id === v || x.name === v)); if (t && t.rarity) return t.rarity; }
     return '';
   }
+  let tvMoreOpen = false;
   function tvBuild() {
     tvBox = el('div', 'tv'); tvBox.hidden = true;
     tvBox.innerHTML = '<div class="tv-card" role="dialog" aria-modal="true"><button class="tv-x" type="button" aria-label="Close">×</button>'
-      + '<div class="tv-art" role="img"></div><div class="tv-info"><h3 class="tv-name"></h3><p class="tv-sub"></p><ul class="tv-traits"></ul>'
-      + '<p class="tv-legend">How often each trait appears in the collection: <b class="r common">Common</b> · <b class="r uncommon">Uncommon</b> · <b class="r rare">Rare</b> · <b class="r legendary">Legendary</b></p>'
+      + '<div class="tv-art" role="img"></div><div class="tv-info"><h3 class="tv-name"></h3><p class="tv-sub"></p>'
+      // traits fold into a drop-down, so the picture, name, Choose and Prev/Next fit together while flicking through
+      + '<details class="tv-more"><summary class="tv-sum"><span class="tv-sum-t"></span><span class="tv-sum-n"></span></summary><ul class="tv-traits"></ul>'
+      + '<p class="tv-legend">How often each trait appears in the collection: <b class="r common">Common</b> · <b class="r uncommon">Uncommon</b> · <b class="r rare">Rare</b> · <b class="r legendary">Legendary</b></p></details>'
       + '<button type="button" class="btn primary tv-pick" hidden>Choose this one</button>'
       + '<div class="tv-nav"><button type="button" class="btn ghost tv-prev">← Prev</button><button type="button" class="btn ghost tv-next">Next →</button></div></div></div>';
     document.body.appendChild(tvBox);
     tvBox.querySelector('.tv-x').onclick = tvClose;
+    // each site names its trait drop-down in its own voice
+    const label = { freqos: 'Frequency readout', glyphs: 'Signal data', oddlings: 'Patient chart', afterbots: 'Diagnostics', 'ink-pups': 'Kennel record', grimkin: 'Grim details' }[cfg.slug] || 'Traits';
+    tvBox.querySelector('.tv-sum-t').textContent = label;
+    // once opened it stays open while you flick to the next character
+    const more = tvBox.querySelector('.tv-more'); more.addEventListener('toggle', () => { tvMoreOpen = more.open; });
     tvBox.querySelector('.tv-prev').onclick = () => tvShow(tvCur - 1);
     tvBox.querySelector('.tv-next').onclick = () => tvShow(tvCur + 1);
     tvBox.querySelector('.tv-pick').onclick = () => { const p = tvList[tvCur]; tvClose(); if (tvPick) tvPick(p); };
@@ -86,6 +94,9 @@
       li.children[2].textContent = r; li.children[2].className = 'r ' + r;
       ul.appendChild(li);
     });
+    const n = ul.children.length, more = tvBox.querySelector('.tv-more');
+    more.hidden = !n; more.open = tvMoreOpen;
+    tvBox.querySelector('.tv-sum-n').textContent = n + ' traits';
     tvBox.querySelector('.tv-nav').hidden = tvList.length < 2;
     tvBox.querySelector('.tv-legend').hidden = !ul.querySelector('.r:not(:empty)');
     tvBox.querySelector('.tv-pick').hidden = !tvPick;
