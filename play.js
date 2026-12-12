@@ -29,7 +29,7 @@
     .nw-clock{font-size:18px;color:#fff}.nw-alarm b{color:var(--accent)}
     .nw-charge{display:inline-block;vertical-align:middle;width:70px;height:8px;border:1px solid #d9d4c7;position:relative}.nw-charge i{position:absolute;inset:0;background:#d9d4c7;transform-origin:left}
     .nw-grid{flex:1;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:6px;padding:6px;min-height:0}
-    .nw-feed{position:relative;overflow:hidden;background:#0d0f0d;cursor:crosshair;border:1px solid #ffffff12;isolation:isolate;touch-action:manipulation}
+    .nw-feed{position:relative;overflow:hidden;background:#0d0f0d;cursor:crosshair;border:1px solid #ffffff12;isolation:isolate;touch-action:manipulation;container:nwf/size}
     .nw-room{position:absolute;inset:0;background:
       linear-gradient(#0000 55%,#ffffff07 55% 56%,#0000 56%),
       linear-gradient(90deg,#0000 30%,#ffffff06 30% 30.6%,#0000 30.6% 69.4%,#ffffff06 69.4% 70%,#0000 70%),
@@ -68,7 +68,15 @@
     .nw-file em{display:block;margin-top:8px;padding:6px;background:#1b1a17;color:#e9e4d8;font:700 11px/1 'Courier Prime',ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase;text-align:center}
     .nw-file:hover em{background:#c1121f}
     .nw-file s{position:absolute;right:6px;top:10px;text-decoration:none;border:2px solid #c1121f;color:#c1121f;font-weight:700;font-size:10px;padding:2px 4px;transform:rotate(8deg);letter-spacing:.1em;text-transform:uppercase;background:#e9e4d8cc}
-    @media(max-width:560px){.nw-files{grid-template-columns:repeat(2,minmax(0,150px))}.nw-hud{font-size:10px}.nw-clock{font-size:15px}.nw-charge{width:44px}}`));
+    @media(max-width:560px){.nw-files{grid-template-columns:repeat(2,minmax(0,150px))}.nw-hud{font-size:10px}.nw-clock{font-size:15px}.nw-charge{width:44px}}
+    /* tall cameras (phones): the room is a square as tall as the feed, centred with its sides trimmed, so the patient and
+       doorway fill the feed top to bottom instead of sitting small at the top. Wide cameras (computers) are unchanged. */
+    @container nwf (max-aspect-ratio:1/1){.nw-room{left:50%;right:auto;width:100cqh;margin-left:-50cqh}.nw-odd{width:62cqh;margin-left:-31cqh}}
+    /* phones held upright: the four cameras stack in one column, so each feed is wide like on a computer. A feed wider than
+       the room (4:3) draws the room at the feed's full height, centred, with its edge colour carried out to the sides. */
+    @media (max-width:560px) and (orientation:portrait){.nw-grid{grid-template-columns:1fr;grid-template-rows:repeat(4,minmax(0,1fr));gap:5px;padding:5px}}
+    .nw-feed{background:#101210}
+    @container nwf (min-aspect-ratio:4/3){.nw-room{left:50%;right:auto;width:133cqh;margin-left:-66.5cqh}.nw-odd{width:82cqh;margin-left:-41cqh}}`));
 
   // the game info folds away under a "Game info" bar; tap to open it
   (function () {
