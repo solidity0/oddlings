@@ -59,6 +59,9 @@
     .nw-stamp{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-12deg);padding:4px 10px;border:3px solid var(--accent);color:var(--accent);font-weight:700;letter-spacing:.12em;text-transform:uppercase;font-size:clamp(12px,2.6vw,18px);opacity:0;pointer-events:none;background:#000a}
     .nw-feed.stamped .nw-stamp{animation:stp .9s ease-out}
     @keyframes stp{0%{opacity:0;transform:translate(-50%,-50%) rotate(-12deg) scale(1.6)}15%{opacity:1;transform:translate(-50%,-50%) rotate(-12deg) scale(1)}80%{opacity:1}100%{opacity:0}}
+    .nw-end .big{margin:0;line-height:1.1;text-wrap:balance}.nw-kick{display:block;font-size:.5em;letter-spacing:.22em;text-transform:uppercase;opacity:.65;margin-bottom:6px}
+    .nw-end .muted{text-wrap:pretty}
+    @media(max-width:560px){.nw-end .big{font-size:28px}.nw-diff{display:block;font-size:.62em;margin-top:4px;opacity:.85}.nw-dot{display:none;font-style:normal}.nw-end .nw-prize-card b{display:table;margin:0 auto 8px}.nw-end .muted{font-size:13px;line-height:1.5}}
     .nw-end{position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;background:#000e;text-align:center;overflow:auto}
     .nw-files{display:grid;grid-template-columns:repeat(4,minmax(0,150px));gap:10px}
     .nw-file{background:#e9e4d8;color:#1b1a17;padding:8px 8px 10px;border-radius:2px;text-align:left;cursor:pointer;border:0;font:12px/1.3 'Courier Prime',ui-monospace,monospace;position:relative;box-shadow:0 6px 16px #000a;transition:transform .15s}
@@ -293,8 +296,9 @@
       ['GTD spot', 'Clear this shift for a guaranteed spot (GTD).']][shift];
     prizeEl.textContent = fun ? '' : prize[0];
     const tips = ['A quiet night to learn the ward.', 'Busier: feeds drop faster, sometimes two at once.', 'The worst night: patients move more often and the static never lets up.'];
-    const b = end('<p class="big"></p><p class="muted">Four cameras, one patient per room. When a feed glitches, the patient in it may creep closer to the camera.<br>Patients only move in the static: if someone looks bigger afterwards, tap that camera to flash them back. Tapping a room where nobody moved is a false alarm (' + ALARMS + ' and the shift is over).<br>If someone at your door moves again, they\'re out. Hold until 6 AM.</p><p class="muted nw-tip"></p><button class="btn primary" type="button">Clock in</button>');
-    b.querySelector('.big').textContent = 'Night watch · ' + S.name;
+    const b = end('<p class="big"></p><p class="muted">Four cameras, one patient per room. When a feed glitches, the patient in it may creep closer to the camera.<br>Patients only move in the static: if someone looks bigger afterwards, tap that camera to flash them back. Tapping a room where nobody moved is a false alarm (' + ALARMS + ' and the shift is over).<br>If someone right at the camera moves again, they\'re out. Hold until 6 AM.</p><p class="muted nw-tip"></p><button class="btn primary" type="button">Clock in</button>');
+    const [sn, sd] = S.name.split(' · '); // 'Shift 3', 'Difficult'
+    b.querySelector('.big').innerHTML = '<span class="nw-kick">Night watch</span>' + sn + ' <span class="nw-diff"><i class="nw-dot">· </i>' + sd + '</span>';
     b.querySelector('.nw-tip').textContent = tips[shift];
     const sp = el('p', 'nw-prize-card', '<b></b> <span></span>'); sp.firstChild.textContent = prize[0]; sp.lastChild.textContent = prize[1];
     b.querySelector('.big').after(sp);
