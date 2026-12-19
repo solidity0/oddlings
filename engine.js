@@ -342,6 +342,13 @@ const TRAITS = {
     { id: 'cobalt',  weight: 18, hex: '#3b5bbf', rarity: 'uncommon' },
     { id: 'plum',    weight: 14, hex: '#7b3f8c', rarity: 'rare' }
   ],
+  // scarf style: only scarf pieces carry one (everyone else reads 'none'); own seeded stream, so adding it
+  // changed no other trait on any piece
+  scarfStyle: [
+    { id: 'none',      weight: 0,  rarity: 'common', retired: true },
+    { id: 'knotted',   weight: 60, rarity: 'common' },     // the band with a knot and one tail
+    { id: 'long_wrap', weight: 40, rarity: 'uncommon' }    // a chunky double wrap with two long fringed tails
+  ],
   // aura: only ever on rare draws, and guaranteed when a piece stacks several rare traits, so a rare
   // combination looks different at a glance. gilded is 1/1-only.
   aura: [
@@ -1311,7 +1318,38 @@ function sparkMark(x, y, r, fill, ink, rot) {
 // scarf worn around the neck: a band that hugs the neck under the chin and flares onto the shoulders, with a
 // knot and a hanging tail. Drawn unscaled from the real neck width (nw) and shoulder line (sy), so it sits
 // on the body on every head shape and build instead of floating between head and shoulders.
-function scarfMarkup(cx, neckY, sy, nw, Wb, ink, rng, classic, col) {
+// animate only: a scarf tail swings gently about where it leaves the knot, each at its own pace (own stream)
+function scarfSwing(markup, x, y, amp, r) {
+  const t = (v) => (+v).toFixed(2), dir = r() < 0.5 ? 1 : -1, a = amp * (0.75 + r() * 0.5), dur = t(2.6 + r() * 1.8), at = t(r() * 4);
+  const v = [0, a * dir, 0, -a * dir * 0.7, 0].map((d) => t(d) + ' ' + t(x) + ' ' + t(y)).join(';');
+  return '<g>' + markup + '<animateTransform attributeName="transform" type="rotate" values="' + v + '" keyTimes="0;0.25;0.5;0.75;1" calcMode="spline" keySplines="0.45 0 0.55 1;0.45 0 0.55 1;0.45 0 0.55 1;0.45 0 0.55 1" dur="' + dur + 's" begin="-' + at + 's" repeatCount="indefinite"/></g>';
+}
+// long wrap: two puffy rolls wound round the neck, then two long tails hanging down the chest (one over the
+// other) with stripes across them and a fringe at each end
+function scarfWrapMarkup(cx, neckY, sy, nw, Wb, ink, rng, classic, col, live) {
+  const rp = classic ? roughPathClassic : roughPath, rl = classic ? roughLineClassic : roughLine;
+  const fill = col || ink, stripe = col ? shadeColor(col, hexLuma(col) > 140 ? -30 : 38) : shadeColor(ink, ink === '#e8e8e8' ? -35 : 35);
+  const t = neckY - 2, b = sy + 16, W1 = nw + 9, W2 = Math.min(Wb * 0.5, nw + 44), side = rng() < 0.5 ? -1 : 1;
+  let out = '';
+  const tail = (x0, lean, len, wid) => {   // a hanging tail with cross stripes and fringe, rooted at (x0, b - 6)
+    const y0 = b - 6, x1 = x0 + lean, y1 = y0 + len;
+    let m = `<path d="${rp([[x0 - wid, y0], [x0 + wid, y0], [x1 + wid * 0.92, y1], [x1 - wid * 0.92, y1]], rng, 1.1)}" fill="${fill}" fill-opacity="${col ? 0.96 : 0.88}" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>`;
+    for (const f of [0.55, 0.7]) { const yy = y0 + len * f, xx = x0 + lean * f; m += `<path d="${rl(xx - wid * 0.9, yy, xx + wid * 0.9, yy + 1, rng, 0.5)}" stroke="${stripe}" stroke-width="2.6" fill="none" opacity="0.8"/>`; }
+    let fr = ''; for (let i = -2; i <= 2; i++) fr += `<path d="${rl(x1 + i * wid * 0.4, y1, x1 + i * wid * 0.42 + lean * 0.06, y1 + 9 + rng() * 3, rng, 0.4)}" stroke="${ink}" stroke-width="1.3" fill="none"/>`;
+    return { m, fr, x1, y1 };
+  };
+  // back tail first (it sits under the front one), then the rolls, then the front tail over everything
+  const back = tail(cx + side * W1 * 0.15, side * (10 + rng() * 6), 70 + rng() * 14, 9);
+  const front = tail(cx - side * W1 * 0.35, -side * (6 + rng() * 6), 84 + rng() * 16, 10);
+  const sway = (tl, rootX, amp) => { if (!live) return tl.m + tl.fr; const r = mulberry32(((rootX * 977) ^ (neckY * 131)) >>> 0); return scarfSwing(tl.m + scarfSwing(tl.fr, tl.x1, tl.y1, 9, r), rootX, b - 6, amp, r); };
+  out += sway(back, cx + side * W1 * 0.15, 4);
+  const roll = (y, w, h) => `<path d="${rp([[cx - w, y - h * 0.4], [cx, y + h * 0.15], [cx + w, y - h * 0.4], [cx + w + 4, y + h * 0.35], [cx, y + h * 0.95], [cx - w - 4, y + h * 0.35]], rng, 1.2)}" fill="${fill}" fill-opacity="${col ? 0.96 : 0.88}" stroke="${ink}" stroke-width="2.2" stroke-linejoin="round"/>`;
+  out += roll(t + 12, W1 + 4, 16) + roll(b - 8, (W1 + W2) / 2, 18);
+  for (const y of [t + 14, b - 6]) out += `<path d="M${(cx - W1).toFixed(1)},${(y + 2).toFixed(1)} Q${cx},${(y + 11).toFixed(1)} ${(cx + W1).toFixed(1)},${(y + 2).toFixed(1)}" stroke="${stripe}" stroke-width="1.8" fill="none" opacity="0.6"/>`;
+  out += sway(front, cx - side * W1 * 0.35, 3);
+  return out;
+}
+function scarfMarkup(cx, neckY, sy, nw, Wb, ink, rng, classic, col, live) {
   const rp = classic ? roughPathClassic : roughPath, rl = classic ? roughLineClassic : roughLine;
   const t = neckY + 2, b = sy + 12, W1 = nw + 5, W2 = Math.min(Wb * 0.46, nw + 38), side = rng() < 0.5 ? -1 : 1;
   const fill = col || ink;   // the scarf's own colour (older metadata without one keeps the ink-coloured scarf)
@@ -1328,9 +1366,12 @@ function scarfMarkup(cx, neckY, sy, nw, Wb, ink, rng, classic, col) {
   const kx = cx + side * W1 * 0.7, ky = b - 2;
   out += `<path d="${rp([[kx - 8, ky - 6], [kx + 8, ky - 6], [kx + 9, ky + 6], [kx - 9, ky + 6]], rng, 1)}" fill="${fill}" stroke="${ink}" stroke-width="1.5"/>`;
   const tx = kx + side * (14 + rng() * 8), ty = ky + 58 + rng() * 14;
-  out += `<path d="${rp([[kx - 7, ky + 4], [kx + 7, ky + 4], [tx + 7 + side * 2, ty], [tx - 7 + side * 2, ty]], rng, 1.2)}" fill="${fill}" fill-opacity="${col ? 0.95 : 0.86}" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>`;
-  out += `<path d="${rl(kx - 4 + side, ky + 20, tx - 4 + side * 2, ty - 10, rng, 0.6)}" stroke="${stripe}" stroke-width="1.4" fill="none" opacity="0.5"/>`;
-  for (let i = -1; i <= 1; i++) out += `<path d="${rl(tx + i * 4 + side * 2, ty, tx + i * 4 + side * 3, ty + 7, rng, 0.4)}" stroke="${ink}" stroke-width="1.3" fill="none"/>`;
+  let tl = `<path d="${rp([[kx - 7, ky + 4], [kx + 7, ky + 4], [tx + 7 + side * 2, ty], [tx - 7 + side * 2, ty]], rng, 1.2)}" fill="${fill}" fill-opacity="${col ? 0.95 : 0.86}" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>`;
+  tl += `<path d="${rl(kx - 4 + side, ky + 20, tx - 4 + side * 2, ty - 10, rng, 0.6)}" stroke="${stripe}" stroke-width="1.4" fill="none" opacity="0.5"/>`;
+  for (let i = -1; i <= 1; i++) tl += `<path d="${rl(tx + i * 4 + side * 2, ty, tx + i * 4 + side * 3, ty + 7, rng, 0.4)}" stroke="${ink}" stroke-width="1.3" fill="none"/>`;
+  // animate: the tail swings from the knot; drawn before the knot so the knot covers its root
+  if (live) { const kn = out.lastIndexOf('<path'); out = out.slice(0, kn) + scarfSwing(tl, kx, ky + 4, 5, mulberry32(((kx * 977) ^ (ky * 131)) >>> 0)) + out.slice(kn); }
+  else out += tl;
   return out;
 }
 
@@ -1616,7 +1657,8 @@ function renderFromTraits(picks, index, seed, opts) {
     svg+=`<g clip-path="url(#cl${sid})"><g transform="translate(${cx} 0) scale(${k.toFixed(3)} 1) translate(${-cx} 0)">`+clothingMarkup(clothing.id, cx, cy, bodyRy, ink, eyeColor.hex, mulberry32((seed??0)*100003+index+5), background.bg)+'</g></g>'; }
   if (/^scarf/.test(clothing.id)) {
     const neckY = cy + bodyRy - 4, sy = neckY + 26, Wb = buildDims(picks.build ? picks.build.id : 'soft', headRx).Wb, nw = Math.max(12, headRx * 0.2);
-    svg += scarfMarkup(cx, neckY, sy, nw, Wb, ink, mulberry32((seed??0)*100003+index+59), clothing.id.endsWith('_classic'), picks.scarfColor && picks.scarfColor.hex);
+    const wrap = picks.scarfStyle && picks.scarfStyle.id === 'long_wrap';
+    svg += (wrap ? scarfWrapMarkup : scarfMarkup)(cx, neckY, sy, nw, Wb, ink, mulberry32((seed??0)*100003+index+59), clothing.id.endsWith('_classic'), picks.scarfColor && picks.scarfColor.hex, animate);
   }
   // soft cast shadow of the head on the neck/collar
   svg+=`<ellipse cx="${cx+6}" cy="${(cy+bodyRy+14).toFixed(1)}" rx="${(headRx*0.72).toFixed(1)}" ry="13" fill="${lightBg?'#2a2119':'#000'}" opacity="${lightBg?0.2:0.45}"/>`;
@@ -1804,6 +1846,12 @@ function pickScarfColor(seed, index, clothingId, lockIds) {
   const live = TRAITS.scarfColor.filter(t => !t.retired);
   return weightedPick(mulberry32((seed ?? 0) * 100003 + index + 233), lockedPool(live, lockIds));
 }
+// scarf style (salt 239): rolled only for scarf pieces, 'none' for everyone else
+function pickScarfStyle(seed, index, clothingId, lockIds) {
+  if (!/^scarf/.test(clothingId || '')) return TRAITS.scarfStyle[0];
+  const live = TRAITS.scarfStyle.filter(t => !t.retired);
+  return weightedPick(mulberry32((seed ?? 0) * 100003 + index + 239), lockedPool(live, lockIds));
+}
 // rare traits a piece is wearing (signature-level traits only; tag is decoration)
 const RARE_COUNT_KEYS = ['background','headShape','headFill','hair','eyeColor','eyeStyle','mouth','clothing','accessory','expression','inkStyle','build','feature'];
 function rareCount(picks) { return RARE_COUNT_KEYS.reduce((n, k) => n + (picks[k] && picks[k].rarity === 'rare' ? 1 : 0), 0); }
@@ -1824,7 +1872,7 @@ function pickAura(seed, index, isOneOfOne, rares, lockIds) {
   return weightedPick(r, regular);
 }
 // every trait key a piece carries, in display order
-const TRAIT_KEYS = ['background','headShape','headFill','hair','eyeColor','eyeStyle','mouth','clothing','scarfColor','build','feature','accessory','expression','tag','inkStyle','aura'];
+const TRAIT_KEYS = ['background','headShape','headFill','hair','eyeColor','eyeStyle','mouth','clothing','scarfColor','scarfStyle','build','feature','accessory','expression','tag','inkStyle','aura'];
 // half-width and corner radius of the shoulders for each build (none of them as wide as the old,
 // squat 1.38x-head bust, so no build reads compressed)
 function buildDims(buildId, headRx) {
@@ -1866,6 +1914,7 @@ function generatePiece(index, seed, tier, opts) {
   picks.hair = fixHair(picks.hair, seed, index);
   picks.feature = pickFeature(seed, index, picks.hair.id);
   picks.scarfColor = pickScarfColor(seed, index, picks.clothing.id);
+  picks.scarfStyle = pickScarfStyle(seed, index, picks.clothing.id);
   picks.aura = pickAura(seed, index, isOneOfOne, rareCount(picks));
 
   const svg = renderFromTraits(picks, index, seed, { isOneOfOne });
@@ -2096,7 +2145,7 @@ const api = { characterName, generatePiece, generateBatch, TRAITS, TIER_FALLBACK
   ONE_OF_ONE_HEADFILL_WEIGHTS, pickOneOfOneHeadFill,
   ONE_OF_ONE_ONLY_EYE_COLORS, pickEyeColorForPiece,
   ONE_OF_ONE_ONLY_HAIR, pickHairForPiece,
-  pickFeature, pickAura, pickScarfColor, rareCount, AURA_RARE_STACK, ONE_OF_ONE_ONLY_AURAS, ONE_OF_ONE_AURA_WEIGHTS, TRAIT_KEYS,
+  pickFeature, pickAura, pickScarfColor, pickScarfStyle, rareCount, AURA_RARE_STACK, ONE_OF_ONE_ONLY_AURAS, ONE_OF_ONE_AURA_WEIGHTS, TRAIT_KEYS,
   LIGHT_BACKGROUND_IDS, DARK_BACKGROUND_FALLBACK_IDS, resolveEyeBackgroundConflict,
   ONE_OF_ONE_SIGNATURE_COMBOS, SIGNATURE_TRAIT_KEYS, resolveSignatureCombo,
   maybeSignatureCombo, matchesAnySignature, breakSignatureMatch };
