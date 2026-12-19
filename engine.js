@@ -1449,6 +1449,9 @@ function sceneWrap(m, kinds, seed, index, W, H, X, Y) {
   const r = mulberry32((((seed ?? 0) * 4093) + (index | 0) * 151 + 29) >>> 0), t = (v) => v.toFixed(2);
   const has = (k) => (' ' + kinds + ' ').indexOf(' ' + k + ' ') >= 0;
   let out = m;
+  // drift / jitter move the whole background: draw it 4% larger so its edges never come into view
+  // (a 6-7px drift used to uncover a strip down the side, white in GIFs)
+  if (has('drift') || has('jitter')) { const cx = X + W / 2, cy = Y + H / 2; out = '<g transform="translate(' + t(cx) + ' ' + t(cy) + ') scale(1.04) translate(' + t(-cx) + ' ' + t(-cy) + ')">' + out + '</g>'; }
   if (has('drift')) out = `<g><animateTransform attributeName="transform" type="translate" values="0 0;${t(W * 0.014)} ${t(-H * 0.008)};${t(-W * 0.01)} ${t(H * 0.006)};0 0" dur="${t(16 + r() * 8)}s" begin="-${t(r() * 10)}s" repeatCount="indefinite"/>${out}</g>`;
   if (has('breathe')) out = `<g opacity="1"><animate attributeName="opacity" values="1;0.72;1" dur="${t(3.5 + r() * 2.5)}s" begin="-${t(r() * 3)}s" repeatCount="indefinite"/>${out}</g>`;
   if (has('jitter')) out = `<g><animateTransform attributeName="transform" type="translate" values="0 0;${t(W * 0.005)} ${t(-H * 0.003)};${t(-W * 0.004)} ${t(H * 0.002)};${t(W * 0.002)} ${t(H * 0.005)};0 0" dur="0.7s" calcMode="discrete" repeatCount="indefinite"/>${out}</g>`;
