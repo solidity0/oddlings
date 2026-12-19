@@ -382,7 +382,7 @@ const TRAITS = {
     { id: 'wink',    weight: 12, rarity: 'uncommon' },   // one eye closes for a beat
     { id: 'gasp',    weight: 11, rarity: 'uncommon' },   // eyes pop wide, brows jump
     { id: 'yawn',    weight: 11, rarity: 'uncommon' },   // mouth stretches open, eyes squeeze
-    { id: 'sparkle', weight: 10, rarity: 'rare' }        // a little spark pings beside the head
+    { id: 'sparkle', weight: 10, rarity: 'rare', retired: true, becomes: 'none' }   // retired: its spark landed on the head
   ],
   // pose: how the character sits in the frame. 'front' is the classic centred bust (every piece drawn before this
   // trait keeps exactly that); the others tilt the head, move the figure off-centre, or crop in close.
@@ -1977,10 +1977,12 @@ function pickPose(seed, index, lockIds) {
 function pickMood(seed, index, lockIds) {
   return weightedPick(mulberry32((seed ?? 0) * 100003 + index + 251), lockedPool(TRAITS.mood, lockIds));
 }
-// dead-eyed pieces can't wink, gasp or yawn, so they only ever sparkle (or nothing)
+// dead-eyed pieces can't wink, gasp or yawn, so they get no moment
 function pickMoment(seed, index, expressionId, lockIds) {
   const pool = expressionId === 'dead' ? TRAITS.moment.filter(t => t.id === 'none' || t.id === 'sparkle') : TRAITS.moment;
-  return weightedPick(mulberry32((seed ?? 0) * 100003 + index + 263), lockedPool(pool, lockIds));
+  // a retired draw (sparkle) becomes 'none', so every other piece keeps the moment it had
+  const m = weightedPick(mulberry32((seed ?? 0) * 100003 + index + 263), lockedPool(pool.filter(t => !t.retired || !(lockIds && lockIds.length)), lockIds));
+  return m.retired ? TRAITS.moment.find(t => t.id === m.becomes) : m;
 }
 // one-shot event on the 6 s loop: 'rest' value except for a short window starting at time `at` (seconds)
 function momentAnim(type, rest, peak, at, len, attr) {
