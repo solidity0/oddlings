@@ -384,6 +384,16 @@ const TRAITS = {
     { id: 'yawn',    weight: 11, rarity: 'uncommon' },   // mouth stretches open, eyes squeeze
     { id: 'sparkle', weight: 10, rarity: 'rare' }        // a little spark pings beside the head
   ],
+  // pose: how the character sits in the frame. 'front' is the classic centred bust (every piece drawn before this
+  // trait keeps exactly that); the others tilt the head, move the figure off-centre, or crop in close.
+  // Own seeded stream, so adding it changed no other trait on any piece.
+  pose: [
+    { id: 'front',      weight: 55, rarity: 'common' },
+    { id: 'tilt',       weight: 15, rarity: 'common' },     // head cocked to one side
+    { id: 'off_centre', weight: 12, rarity: 'uncommon' },   // figure sits to one side, leaving open sky
+    { id: 'close_up',   weight: 10, rarity: 'uncommon' },   // cropped in tight on the face
+    { id: 'lean',       weight: 8,  rarity: 'rare' }        // off-centre with the head tipped toward the open side
+  ],
   // aura: only ever on rare draws, and guaranteed when a piece stacks several rare traits, so a rare
   // combination looks different at a glance. gilded is 1/1-only.
   aura: [
@@ -1632,7 +1642,23 @@ function renderFromTraits(picks, index, seed, opts) {
   if (VB_Y + VB < botNeed) VB_Y = botNeed - VB;            // slide down so the body shows...
   if (VB_Y > topNeed) VB_Y = Math.max(0, topNeed);         // ...but never cut the hair off
   VB_Y = Math.min(VB_Y, H - VB);
-  const VB_X = cx - VB / 2;
+  let VB_X = cx - VB / 2;
+  // pose framing (own stream; 'front' leaves the frame exactly as it was)
+  const poseId = (picks.pose && picks.pose.id) || 'front', poseR = mulberry32(((seed ?? 0) * 6007 + index * 173 + 89) >>> 0);
+  const poseSide = poseR() < 0.5 ? -1 : 1, poseTilt = poseId === 'tilt' ? (6 + poseR() * 4) * poseSide : poseId === 'lean' ? 8 * -poseSide : 0;
+  if (poseId === 'close_up') {
+    VB = VB * 0.78;
+    VB_Y = Math.max(0, Math.min(topNeed - 6, cy - VB * 0.42));   // never crop into the hair
+    VB_X = cx - VB / 2;
+  } else if (poseId === 'off_centre' || poseId === 'lean') {
+    // shift the frame so the figure sits to one side; never past the drawn stage
+    let lo = -OX, hi = W + OX - VB;
+    const room = poseSide > 0 ? hi - VB_X : VB_X - lo;
+    if (room < VB * 0.08) {   // frame already fills the stage: crop in a little so there is room to move
+      VB = VB * 0.86; VB_Y = Math.max(0, Math.min(topNeed - (poseTilt ? 18 : 6), H - VB));   // keep the top (a tipped head rises at one corner) VB_X = cx - VB / 2; lo = -OX; hi = W + OX - VB;
+    }
+    VB_X = Math.max(lo, Math.min(hi, VB_X + poseSide * VB * 0.13));
+  }
   const accent=eyeColor.hex, lightBg=!isDark;
   // v3 polish: the spot colour for new marks (antenna tips, compositions, cosmic sparkles). Black eyes would make it
   // near-black and invisible on dark scenes, so those use a soft graphite / bone tone instead.
@@ -1852,8 +1878,10 @@ function renderFromTraits(picks, index, seed, opts) {
   if (glanceOn) svg += '</g>';
   { const mm = mouthMarkup(mouth.id, cx, cy, faceInk, mulberry32((seed??0)*100003+index+12)); if (moment === 'yawn') svg += `<g transform="translate(${cx} ${cy + 44})">` + momentAnim('scale', '1 1', '0.8 2.4', mAt, 1.1) + `<g transform="translate(${-cx} ${-(cy + 44)})">`; svg += animate && expression.id !== 'dead' ? liveMouth(mm, mouth.id, cx, cy, ((seed??0)*6271+index*151+41)>>>0) : mm; if (moment === 'yawn') svg += '</g></g>'; }
   svg+=accessoryMarkup(accessory.id, cx, cy, eyeL, eyeR2_pos, eyeY, eyeR, /scar|tattoo/.test(accessory.id)?faceInk:ink, eyeColor.hex, mulberry32((seed??0)*100003+index+13), headRy, hair.id, isOneOfOne, background.bg, clothing.id, headPath);
-  if (animate) {
-    svg = svg.slice(0, headShadowStart) + hm.open + svg.slice(headShadowStart, headShadowEnd) + hm.close + svg.slice(headShadowEnd, headMark) + hm.open + svg.slice(headMark) + hm.close; }
+  // the head, its shadow and everything on it move as one: a static tilt (pose) about the neck, and the live head move
+  { const to = poseTilt ? `<g transform="rotate(${poseTilt.toFixed(1)} ${cx} ${(cy + headRy).toFixed(1)})">` : '';
+    const open = to + (animate ? hm.open : ''), close = (animate ? hm.close : '') + (to ? '</g>' : '');
+    if (open) svg = svg.slice(0, headShadowStart) + open + svg.slice(headShadowStart, headShadowEnd) + close + svg.slice(headShadowEnd, headMark) + open + svg.slice(headMark) + close; }
   svg+='</g>';
   // gilded (1/1 only): every line of the figure is drawn in gold ink instead of black/white
   if (auraId === 'gilded') {
@@ -1943,6 +1971,9 @@ function pickScarfStyle(seed, index, clothingId, lockIds) {
   const live = TRAITS.scarfStyle.filter(t => !t.retired);
   return weightedPick(mulberry32((seed ?? 0) * 100003 + index + 239), lockedPool(live, lockIds));
 }
+function pickPose(seed, index, lockIds) {
+  return weightedPick(mulberry32((seed ?? 0) * 100003 + index + 271), lockedPool(TRAITS.pose, lockIds));
+}
 function pickMood(seed, index, lockIds) {
   return weightedPick(mulberry32((seed ?? 0) * 100003 + index + 251), lockedPool(TRAITS.mood, lockIds));
 }
@@ -2018,7 +2049,7 @@ function pickAura(seed, index, isOneOfOne, rares, lockIds) {
   return weightedPick(r, regular);
 }
 // every trait key a piece carries, in display order
-const TRAIT_KEYS = ['background','headShape','headFill','hair','eyeColor','eyeStyle','mouth','clothing','scarfColor','scarfStyle','build','feature','accessory','expression','tag','inkStyle','aura','mood','moment'];
+const TRAIT_KEYS = ['background','headShape','headFill','hair','eyeColor','eyeStyle','mouth','clothing','scarfColor','scarfStyle','build','feature','accessory','expression','tag','inkStyle','aura','mood','moment','pose'];
 // half-width and corner radius of the shoulders for each build (none of them as wide as the old,
 // squat 1.38x-head bust, so no build reads compressed)
 function buildDims(buildId, headRx) {
@@ -2064,6 +2095,7 @@ function generatePiece(index, seed, tier, opts) {
   picks.aura = pickAura(seed, index, isOneOfOne, rareCount(picks));
   picks.mood = pickMood(seed, index);
   picks.moment = pickMoment(seed, index, picks.expression.id);
+  picks.pose = pickPose(seed, index);
 
   const svg = renderFromTraits(picks, index, seed, { isOneOfOne });
   const traits = {}, rarity = {};
@@ -2293,7 +2325,7 @@ const api = { characterName, generatePiece, generateBatch, TRAITS, TIER_FALLBACK
   ONE_OF_ONE_HEADFILL_WEIGHTS, pickOneOfOneHeadFill,
   ONE_OF_ONE_ONLY_EYE_COLORS, pickEyeColorForPiece,
   ONE_OF_ONE_ONLY_HAIR, pickHairForPiece,
-  pickFeature, pickAura, pickScarfColor, pickScarfStyle, pickMood, pickMoment, MOOD_MOTION, LOOP_SEC, rareCount, AURA_RARE_STACK, ONE_OF_ONE_ONLY_AURAS, ONE_OF_ONE_AURA_WEIGHTS, TRAIT_KEYS,
+  pickFeature, pickAura, pickScarfColor, pickScarfStyle, pickMood, pickMoment, pickPose, MOOD_MOTION, LOOP_SEC, rareCount, AURA_RARE_STACK, ONE_OF_ONE_ONLY_AURAS, ONE_OF_ONE_AURA_WEIGHTS, TRAIT_KEYS,
   LIGHT_BACKGROUND_IDS, DARK_BACKGROUND_FALLBACK_IDS, resolveEyeBackgroundConflict,
   ONE_OF_ONE_SIGNATURE_COMBOS, SIGNATURE_TRAIT_KEYS, resolveSignatureCombo,
   maybeSignatureCombo, matchesAnySignature, breakSignatureMatch };
