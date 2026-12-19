@@ -116,7 +116,24 @@ function liveHeadMove(r, px, py, k, s, kinds) {
     return '<animateTransform attributeName="transform" type="' + type + '" values="' + vals.join(';') + '" keyTimes="' + keys.join(';') +
       '" calcMode="discrete" dur="' + dur + 's" begin="-' + begin + 's" repeatCount="indefinite"/>';
   };
-  return { kind: kind, open: '<g data-move="' + kind + '">' + anim('rotate', rv) + '<g>' + anim('translate', tv), close: '</g></g>' };
+  // follow-through: things attached to the head (hair, ears, horns) trail each head move, overshoot a little and
+  // settle. A damped spring chases the head pose frame by frame; the lag is its offset from the head, played on the
+  // same clock (same dur and begin) inside the head group, so it adds drag without ever drifting off the head.
+  var lag = function (gain, lx, ly) {
+    var per = [], f, i;
+    poses.forEach(function (p, j) { for (f = 0; f < frames[j]; f++) per.push([dir * p[0] * a, dir * p[1] * m, p[2] * m]); });
+    var g = per[0].slice(), v = [0, 0, 0], outR = [], outT = [], K = 0.32, D = 0.62;
+    for (var pass = 0; pass < 2; pass++) for (i = 0; i < per.length; i++) {
+      for (var c = 0; c < 3; c++) { v[c] = (v[c] + (per[i][c] - g[c]) * K) * D; g[c] += v[c]; }
+      if (pass) { outR.push(((g[0] - per[i][0]) * gain).toFixed(1)); outT.push(((g[1] - per[i][1]) * gain).toFixed(1) + ' ' + ((g[2] - per[i][2]) * gain).toFixed(1)); }
+    }
+    var kk = [], rr = [], tt = [];
+    for (i = 0; i < per.length; i++) if (!i || outR[i] !== outR[i - 1] || outT[i] !== outT[i - 1]) { kk.push((i / per.length).toFixed(4)); rr.push(outR[i] + ' ' + lx.toFixed(1) + ' ' + ly.toFixed(1)); tt.push(outT[i]); }
+    if (kk.length < 2) return { open: '<g>', close: '</g>' };
+    var an = function (type, vals) { return '<animateTransform attributeName="transform" type="' + type + '" values="' + vals.join(';') + '" keyTimes="' + kk.join(';') + '" calcMode="discrete" dur="' + dur + 's" begin="-' + begin + 's" repeatCount="indefinite"/>'; };
+    return { open: '<g data-lag="1">' + an('rotate', rr) + '<g>' + an('translate', tt), close: '</g></g>' };
+  };
+  return { kind: kind, lag: lag, open: '<g data-move="' + kind + '">' + anim('rotate', rv) + '<g>' + anim('translate', tv), close: '</g></g>' };
 }
 
 // Turns every other (tweened) animation in an animated piece into stop motion: each key pose is held,
@@ -358,6 +375,14 @@ const TRAITS = {
     { id: 'sleepy',  weight: 18, rarity: 'uncommon' },   // heavy lids, slow drowsy nods, long blinks
     { id: 'jittery', weight: 16, rarity: 'uncommon' },   // quick darting eyes, double blinks, everything a bit faster
     { id: 'shy',     weight: 12, rarity: 'rare' }        // small movements, peeks, keeps glancing down and away
+  ],
+  // moment: a small thing that happens once in every 6 s loop when animated (stills never change). Own seeded stream.
+  moment: [
+    { id: 'none',    weight: 56, rarity: 'common' },
+    { id: 'wink',    weight: 12, rarity: 'uncommon' },   // one eye closes for a beat
+    { id: 'gasp',    weight: 11, rarity: 'uncommon' },   // eyes pop wide, brows jump
+    { id: 'yawn',    weight: 11, rarity: 'uncommon' },   // mouth stretches open, eyes squeeze
+    { id: 'sparkle', weight: 10, rarity: 'rare' }        // a little spark pings beside the head
   ],
   // aura: only ever on rare draws, and guaranteed when a piece stacks several rare traits, so a rare
   // combination looks different at a glance. gilded is 1/1-only.
@@ -1523,6 +1548,8 @@ function renderFromTraits(picks, index, seed, opts) {
   let eyeAnimOpts = null;
   const mm0 = MOOD_MOTION[(picks.mood && picks.mood.id) || 'calm'] || MOOD_MOTION.calm;
   const moodRng = mulberry32(((seed ?? 0) * 8191 + index * 211 + 57) >>> 0);
+  const moment = animate ? ((picks.moment && picks.moment.id) || 'none') : 'none';
+  const mAt = 0.8 + moodRng() * 3.6;   // when in the loop the moment happens
   if (animate) {
     const animRng = mulberry32((seed ?? 0) * 70001 + index * 9973 + 3);
     eyeAnimOpts = {
@@ -1710,6 +1737,8 @@ function renderFromTraits(picks, index, seed, opts) {
   svg+=`<ellipse cx="${cx+6}" cy="${(cy+bodyRy+14).toFixed(1)}" rx="${(headRx*0.72).toFixed(1)}" ry="13" fill="${lightBg?'#2a2119':'#000'}" opacity="${lightBg?0.2:0.45}"/>`;
   // accent rim light (only the outer edge shows: the head base fill covers the inner half)
   const headMark = svg.length; // live: everything from here to the accessories moves with the head
+  const hm = animate ? liveHeadMove(mulberry32(((seed??0)*7717+index*131+3019)>>>0), cx, cy+headRy, mm0.k, mm0.s, mm0.kinds) : null;
+  const lagWrap = (m, gain) => { if (!hm) return m; const l = hm.lag(gain, cx, cy + headRy); return l.open + m + l.close; };
   const darkHead = headFill.id==='ink_black' || auraId==='cosmic';
   const headSkin = darkHead ? (lightBg ? '#1a1a1a' : '#0c0c0c') : (lightBg?(toneSkin||'#FBF7EF'):'#151515');
   // v3 polish odd features that sit BEHIND the head (ears, antennae): the head's own fill covers their roots
@@ -1723,10 +1752,10 @@ function renderFromTraits(picks, index, seed, opts) {
       svg += `<path d="${d}" fill="${headSkin}" stroke="${ink}" stroke-width="${sw}" stroke-linejoin="round"/>`;
       const inner = `M${(ex + o*4).toFixed(1)},${(ey + 8).toFixed(1)} Q${(ex + o*16).toFixed(1)},${(ey - 8).toFixed(1)} ${(ex + o*20).toFixed(1)},${(ey - 30).toFixed(1)}`;
       svg += `<path d="${inner}" stroke="${darkHead && !isDark ? '#e6e0d2' : ink}" stroke-width="${(sw*0.7).toFixed(1)}" fill="none" opacity="0.7"/>`;
-      if (animate) svg = svg.slice(0, earAt) + liveFlick(svg.slice(earAt), ex, ey + 10, 9, flick);
+      if (animate) svg = svg.slice(0, earAt) + lagWrap(liveFlick(svg.slice(earAt), ex, ey + 10, 9, flick), 0.9);
     }
   } else if (antennaUp) {
-    const ar = mulberry32((seed??0)*100003+index+613);
+    const ar = mulberry32((seed??0)*100003+index+613), antAt = svg.length;
     const stalks = [-headRx*0.34, headRx*0.34];
     for (const off of stalks) {
       const bx = cx + off, by = headTop + 12, lean = off * 0.5 + rj(ar, 8), tx = bx + lean, ty = headTop - 46 - ar()*14;
@@ -1734,6 +1763,7 @@ function renderFromTraits(picks, index, seed, opts) {
       svg += `<path d="${stalk}" stroke="${ink}" stroke-width="${(sw*1.1).toFixed(1)}" fill="none" stroke-linecap="round"/>`;
       svg += `<circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="11" fill="${spot}" opacity="0.28"/>` + sparkMark(tx, ty, 9, spot, ink, ar() * 3);
     }
+    if (animate) svg = svg.slice(0, antAt) + lagWrap(svg.slice(antAt), 1.4);   // antennae wobble after the head moves
   }
   svg+=`<path d="${headPath}" fill="none" stroke="${accent}" stroke-width="${(sw*3.2).toFixed(1)}" stroke-linejoin="round" opacity="0.75" transform="translate(-3.5 -2.5)"/>`;
   svg+=`<path d="${headPath}" fill="${lightBg?(toneSkin||'#FBF7EF'):'#151515'}"/>`;
@@ -1761,8 +1791,8 @@ function renderFromTraits(picks, index, seed, opts) {
   svg+=`<mask id="hm${sid}" maskUnits="userSpaceOnUse" x="${-OX}" y="0" width="${SW}" height="${H}"><rect x="${-OX}" width="${SW}" height="${H}" fill="#fff"/><ellipse cx="${cx}" cy="${cy+48}" rx="36" ry="21" fill="#000"/></mask><g mask="url(#hm${sid})">`;
   const hairLive = (m) => animate ? liveHair(m, hair.id, cx, cy, headRx, headRy, ((seed??0)*5813+index*197+29)>>>0) : m;
   const headEdge = headEdgeFn(headPath, cx, cy);
-  svg+=hairLive(hairMarkup(hair.id, cx, cy, headRx, headRy, ink, mulberry32((seed??0)*100003+index+7), headEdge));
-  if(faceInk!==ink) svg+=`<g clip-path="url(#hw${sid})">`+hairLive(hairMarkup(hair.id, cx, cy, headRx, headRy, faceInk, mulberry32((seed??0)*100003+index+7), headEdge))+'</g>';
+  svg+=lagWrap(hairLive(hairMarkup(hair.id, cx, cy, headRx, headRy, ink, mulberry32((seed??0)*100003+index+7), headEdge)), 1.2);
+  if(faceInk!==ink) svg+=`<g clip-path="url(#hw${sid})">`+lagWrap(hairLive(hairMarkup(hair.id, cx, cy, headRx, headRy, faceInk, mulberry32((seed??0)*100003+index+7), headEdge)), 1.2)+'</g>';
   svg+='</g>';
   const rngN=mulberry32((seed??0)*100003+index+9);
   const noseType=Math.floor(rngN()*3);
@@ -1807,15 +1837,22 @@ function renderFromTraits(picks, index, seed, opts) {
   const browY = eyeY - Math.max(Math.max(eyeTop, eyeR + 8) + 9, // eyeR+8: the soft glow ring around every eye
      needsClearing ? eyeR * 1.45 * 0.95 + 9 : 0, accessory.id === 'glasses' ? eyeR + 4 + 9 : 0);
   { const brows = expressionMod(expression.id, eyeL, eyeR2_pos, eyeY, browY, faceInk, mulberry32((seed??0)*100003+index+8));
-    svg += animate && expression.id !== 'dead' ? liveBrows(brows, mulberry32((seed??0)*100003+index+4441), mm0.brow) : brows; }
+    const bl = animate && expression.id !== 'dead' ? liveBrows(brows, mulberry32((seed??0)*100003+index+4441), mm0.brow) : brows;
+    svg += moment === 'gasp' ? '<g>' + momentAnim('translate', '0 0', '0 -7', mAt, 0.7) + bl + '</g>' : bl; }
   const glanceOn = animate && mm0.glance && expression.id !== 'dead';
+  const eyeEv = (m, x, left) => {
+    if (moment === 'wink' && !left) return `<g transform="translate(${x} ${eyeY})">` + momentAnim('scale', '1 1', '1 0.1', mAt, 0.5) + `<g transform="translate(${-x} ${-eyeY})">${m}</g></g>`;
+    if (moment === 'gasp') return `<g transform="translate(${x} ${eyeY})">` + momentAnim('scale', '1 1', '1.3 1.3', mAt, 0.7) + `<g transform="translate(${-x} ${-eyeY})">${m}</g></g>`;
+    if (moment === 'yawn') return `<g transform="translate(${x} ${eyeY})">` + momentAnim('scale', '1 1', '1 0.35', mAt, 1.1) + `<g transform="translate(${-x} ${-eyeY})">${m}</g></g>`;
+    return m;
+  };
   if (glanceOn) svg += '<g>' + liveGlance(mm0.glance, moodRng);
-  svg+=starburstEye(eyeL,eyeY,eyeR,eyeSpikes,eyeColor.hex,eyeColor.glow,mulberry32((seed??0)*100003+index+10),hollow,eyeStyle.id,faceInk,eyeAnimOpts);
-  svg+=starburstEye(eyeR2_pos,eyeY,eyeR,eyeSpikes,eyeColor.hex,eyeColor.glow,mulberry32((seed??0)*100003+index+11),hollow,eyeStyle.id,faceInk,eyeAnimOpts);
+  svg+=eyeEv(starburstEye(eyeL,eyeY,eyeR,eyeSpikes,eyeColor.hex,eyeColor.glow,mulberry32((seed??0)*100003+index+10),hollow,eyeStyle.id,faceInk,eyeAnimOpts), eyeL, true);
+  svg+=eyeEv(starburstEye(eyeR2_pos,eyeY,eyeR,eyeSpikes,eyeColor.hex,eyeColor.glow,mulberry32((seed??0)*100003+index+11),hollow,eyeStyle.id,faceInk,eyeAnimOpts), eyeR2_pos, false);
   if (glanceOn) svg += '</g>';
-  { const mm = mouthMarkup(mouth.id, cx, cy, faceInk, mulberry32((seed??0)*100003+index+12)); svg += animate && expression.id !== 'dead' ? liveMouth(mm, mouth.id, cx, cy, ((seed??0)*6271+index*151+41)>>>0) : mm; }
+  { const mm = mouthMarkup(mouth.id, cx, cy, faceInk, mulberry32((seed??0)*100003+index+12)); if (moment === 'yawn') svg += `<g transform="translate(${cx} ${cy + 44})">` + momentAnim('scale', '1 1', '0.8 2.4', mAt, 1.1) + `<g transform="translate(${-cx} ${-(cy + 44)})">`; svg += animate && expression.id !== 'dead' ? liveMouth(mm, mouth.id, cx, cy, ((seed??0)*6271+index*151+41)>>>0) : mm; if (moment === 'yawn') svg += '</g></g>'; }
   svg+=accessoryMarkup(accessory.id, cx, cy, eyeL, eyeR2_pos, eyeY, eyeR, /scar|tattoo/.test(accessory.id)?faceInk:ink, eyeColor.hex, mulberry32((seed??0)*100003+index+13), headRy, hair.id, isOneOfOne, background.bg, clothing.id, headPath);
-  if (animate) { const hm = liveHeadMove(mulberry32(((seed??0)*7717+index*131+3019)>>>0), cx, cy+headRy, mm0.k, mm0.s, mm0.kinds);
+  if (animate) {
     svg = svg.slice(0, headShadowStart) + hm.open + svg.slice(headShadowStart, headShadowEnd) + hm.close + svg.slice(headShadowEnd, headMark) + hm.open + svg.slice(headMark) + hm.close; }
   svg+='</g>';
   // gilded (1/1 only): every line of the figure is drawn in gold ink instead of black/white
@@ -1827,6 +1864,10 @@ function renderFromTraits(picks, index, seed, opts) {
   }
   // brush-weight linework: thicken every stroke in the figure (the crop adds a further 1.33x)
   svg=svg.slice(0,figStart)+svg.slice(figStart).replace(/stroke-width="([\d.]+)"/g,(m,w)=>`stroke-width="${(parseFloat(w)*1.25).toFixed(2)}"`);
+  if (moment === 'sparkle') {   // a spark pings beside the head once per loop
+    const sx = cx + headRx * 0.95 + 14, sy = cy - headRy * 0.75;
+    svg += `<g opacity="0">` + momentAnim(null, '0', '1', mAt, 0.6, 'opacity') + `<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="22" fill="${spot}" opacity="0.3"/>` + sparkMark(sx, sy, 19, spot, ink, 0.4) + '</g>';
+  }
   if (animate) svg = stopMotionAnims(snapLoops(svg, mm0.tempo));   // clean 6 s loops, mood tempo, then v3 polish: every tween becomes held, frame-snapped poses
   svg+='</svg>';
   return svg;
@@ -1905,6 +1946,17 @@ function pickScarfStyle(seed, index, clothingId, lockIds) {
 function pickMood(seed, index, lockIds) {
   return weightedPick(mulberry32((seed ?? 0) * 100003 + index + 251), lockedPool(TRAITS.mood, lockIds));
 }
+// dead-eyed pieces can't wink, gasp or yawn, so they only ever sparkle (or nothing)
+function pickMoment(seed, index, expressionId, lockIds) {
+  const pool = expressionId === 'dead' ? TRAITS.moment.filter(t => t.id === 'none' || t.id === 'sparkle') : TRAITS.moment;
+  return weightedPick(mulberry32((seed ?? 0) * 100003 + index + 263), lockedPool(pool, lockIds));
+}
+// one-shot event on the 6 s loop: 'rest' value except for a short window starting at time `at` (seconds)
+function momentAnim(type, rest, peak, at, len, attr) {
+  const L = LOOP_SEC, a = Math.max(0, Math.min(L - len - 0.1, at)), k = (t) => (t / L).toFixed(4);
+  const head = attr ? 'animate attributeName="' + attr + '"' : 'animateTransform attributeName="transform" type="' + type + '" additive="sum"';
+  return '<' + head + ' values="' + [rest, peak, rest].join(';') + '" keyTimes="0;' + k(a) + ';' + k(a + len) + '" calcMode="discrete" dur="' + L + 's" repeatCount="indefinite"/>';
+}
 // per-mood motion: head move kinds, head size (k) and turn (s), tempo (all timings x), brow lift, blink shape, glance
 const MOOD_MOTION = {
   calm:    { kinds: ['sway', 'nod', 'float', 'groove'], k: 0.8, s: 0.8, tempo: 1.15, brow: 3, blink: 'easy', glance: 'slow' },
@@ -1966,7 +2018,7 @@ function pickAura(seed, index, isOneOfOne, rares, lockIds) {
   return weightedPick(r, regular);
 }
 // every trait key a piece carries, in display order
-const TRAIT_KEYS = ['background','headShape','headFill','hair','eyeColor','eyeStyle','mouth','clothing','scarfColor','scarfStyle','build','feature','accessory','expression','tag','inkStyle','aura','mood'];
+const TRAIT_KEYS = ['background','headShape','headFill','hair','eyeColor','eyeStyle','mouth','clothing','scarfColor','scarfStyle','build','feature','accessory','expression','tag','inkStyle','aura','mood','moment'];
 // half-width and corner radius of the shoulders for each build (none of them as wide as the old,
 // squat 1.38x-head bust, so no build reads compressed)
 function buildDims(buildId, headRx) {
@@ -2011,6 +2063,7 @@ function generatePiece(index, seed, tier, opts) {
   picks.scarfStyle = pickScarfStyle(seed, index, picks.clothing.id);
   picks.aura = pickAura(seed, index, isOneOfOne, rareCount(picks));
   picks.mood = pickMood(seed, index);
+  picks.moment = pickMoment(seed, index, picks.expression.id);
 
   const svg = renderFromTraits(picks, index, seed, { isOneOfOne });
   const traits = {}, rarity = {};
@@ -2240,7 +2293,7 @@ const api = { characterName, generatePiece, generateBatch, TRAITS, TIER_FALLBACK
   ONE_OF_ONE_HEADFILL_WEIGHTS, pickOneOfOneHeadFill,
   ONE_OF_ONE_ONLY_EYE_COLORS, pickEyeColorForPiece,
   ONE_OF_ONE_ONLY_HAIR, pickHairForPiece,
-  pickFeature, pickAura, pickScarfColor, pickScarfStyle, pickMood, MOOD_MOTION, LOOP_SEC, rareCount, AURA_RARE_STACK, ONE_OF_ONE_ONLY_AURAS, ONE_OF_ONE_AURA_WEIGHTS, TRAIT_KEYS,
+  pickFeature, pickAura, pickScarfColor, pickScarfStyle, pickMood, pickMoment, MOOD_MOTION, LOOP_SEC, rareCount, AURA_RARE_STACK, ONE_OF_ONE_ONLY_AURAS, ONE_OF_ONE_AURA_WEIGHTS, TRAIT_KEYS,
   LIGHT_BACKGROUND_IDS, DARK_BACKGROUND_FALLBACK_IDS, resolveEyeBackgroundConflict,
   ONE_OF_ONE_SIGNATURE_COMBOS, SIGNATURE_TRAIT_KEYS, resolveSignatureCombo,
   maybeSignatureCombo, matchesAnySignature, breakSignatureMatch };
