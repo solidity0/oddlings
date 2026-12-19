@@ -433,7 +433,7 @@ function roughLine(x1,y1,x2,y2,rng,w=2) {
 
 // Hand-inked lettering for the 'odd' / 'ODD' tag: each letter is a wobbly brush stroke with a faint
 // second ink pass, drawn as vector paths (no font, so it looks identical on every device).
-function handLettering(word,cx,baseY,color,rng,rot,sc){
+function handLettering(word,cx,baseY,color,rng,rot,sc,solid){
   sc = sc || 1.45;
   const j=(v)=>(rng()-0.5)*v;
   const glyphs=[]; let w=0;
@@ -460,7 +460,7 @@ function handLettering(word,cx,baseY,color,rng,rot,sc){
   }
   const tr=`rotate(${(rot||0).toFixed(1)} ${cx.toFixed(1)} ${baseY.toFixed(1)}) translate(${cx.toFixed(1)} ${baseY.toFixed(1)}) scale(${sc}) translate(${(-cx).toFixed(1)} ${(-baseY).toFixed(1)})`;
   return `<g transform="${tr}" fill="none" stroke="${color}" stroke-linecap="round" stroke-linejoin="round">`
-    + `<path d="${d}" stroke-width="2.5" opacity="0.85"/>`
+    + `<path d="${d}" stroke-width="${solid ? 3 : 2.5}" opacity="${solid ? 1 : 0.85}"/>`
     + `<path d="${d}" stroke-width="1" opacity="0.35" transform="translate(0.8 0.6)"/></g>`;
 }
 
@@ -1550,16 +1550,20 @@ function renderFromTraits(picks, index, seed, opts) {
   // 'odd' / 'ODD' tag: small hand-lettered words scattered in the sky around the head (never on the figure)
   if ((picks.tag && picks.tag.id === 'odd') || accessory.id === 'graffiti_tag') {
     const tr = mulberry32((seed??0)*100003+index+98), word = isOneOfOne ? 'ODD' : 'odd';
-    // 50/50: the word written once ('together'), or its three letters written separately around the sky ('apart')
-    const apart = tr() < 0.5, marks = apart ? word.split('') : [word], n = marks.length, placed = [];
+    // always the whole word, fully opaque and in a colour that stands out from the background, so 'odd' always reads
+    // (it used to be split into scattered letters half the time and drawn faint). The old random draws are kept so
+    // the rest of the piece is unchanged.
+    tr(); const apart = false, marks = [word], n = 1, placed = [];
+    const bgL = hexLuma(background.bg), far = (c) => Math.abs(hexLuma(c) - bgL);
+    const tagCol = far(accent) >= 95 && far(accent) >= far(ink) * 0.6 ? accent : ink;
     const hx = headRx + 34, hy = headRy + 48;
     for (let t = 0; t < 80 && placed.length < n; t++) {
       const x = VB_X + 26 + tr() * (VB - 52), y = VB_Y + 24 + tr() * (cy + headRy * 0.55 - VB_Y - 24);
       if (((x-cx)/hx)**2 + ((y-(cy-12))/hy)**2 < 1) continue;           // keep clear of head + hair
       if (placed.some(([px,py]) => Math.hypot(px-x, py-y) < (apart ? 48 : 62))) continue; // spread them out
       placed.push([x, y]);
-      const col = tr() < 0.5 ? accent : ink;
-      svg += `<g opacity="${(0.6 + tr()*0.3).toFixed(2)}">` + handLettering(marks[placed.length-1], x, y, col, tr, (tr()-0.5)*(apart ? 50 : 30), apart ? 0.95 + tr()*0.3 : 0.9 + tr()*0.2) + `</g>`;
+      tr(); tr();
+      svg += `<g data-tag="odd">` + handLettering(marks[placed.length-1], x, y, tagCol, tr, (tr()-0.5)*24, 1.15 + tr()*0.2, true) + `</g>`;
     }
   }
   if (animate) svg = liveBg(svg, seed, index) + ambientBg(VB_X, VB_Y, VB, VB, sid, seed, index);
