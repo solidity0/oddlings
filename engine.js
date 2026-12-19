@@ -750,14 +750,32 @@ function bgPattern(pattern, bg, rng, ink) {
 }
 
 // ---------- hair markup ----------
-function hairMarkup(style,cx,cy,headRx,headRy,ink,rng) {
+// distance from (cx,cy) to the drawn head outline along angle a (ray cast against the outline's points), so hair
+// can grow from the real edge of irregular heads (skulls, pears...) instead of an ideal oval it may not touch
+function headEdgeFn(d, cx, cy) {
+  const n = (d.match(/-?\d*\.?\d+/g) || []).map(Number), P = [];
+  for (let i = 0; i + 1 < n.length; i += 2) P.push([n[i], n[i + 1]]);
+  if (P.length < 3) return null;
+  return (a) => {
+    const dx = Math.cos(a), dy = Math.sin(a); let best = 0;
+    for (let i = 0; i < P.length; i++) {
+      const [x1, y1] = P[i], [x2, y2] = P[(i + 1) % P.length], ex = x2 - x1, ey = y2 - y1, den = dx * ey - dy * ex;
+      if (Math.abs(den) < 1e-9) continue;
+      const t = ((x1 - cx) * ey - (y1 - cy) * ex) / den, u = ((x1 - cx) * dy - (y1 - cy) * dx) / den;
+      if (t > 0 && u >= 0 && u <= 1 && t > best) best = t;
+    }
+    return best || null;
+  };
+}
+function hairMarkup(style,cx,cy,headRx,headRy,ink,rng,edge) {
   let out='';
+  const rootAt = (a, k, inset) => { const r = edge && edge(a); return r ? [cx + Math.cos(a) * (r - inset), cy + Math.sin(a) * (r - inset)] : [cx + Math.cos(a) * headRx * k, cy + Math.sin(a) * headRy * k]; };
   if(style==='spiky'){
     const count=5+Math.floor(rng()*4);
     for(let i=0;i<count;i++){
       const a=-Math.PI+(i/(count-1))*Math.PI;
       const len=28+rng()*22;
-      const bx=cx+Math.cos(a)*headRx*0.85, by=cy+Math.sin(a)*headRy*0.85;
+      const [bx, by] = rootAt(a, 0.85, len * 0.5 + 3);   // the wide end sits half a length out, so root it that far inside the real outline and no spike floats
       const tx=bx+Math.cos(a)*len+(rng()-0.5)*8, ty=by+Math.sin(a)*len-(rng()-0.5)*6;
       const lx=bx+Math.cos(a-0.18)*(len*0.5), ly=by+Math.sin(a-0.18)*(len*0.5);
       const rx2=bx+Math.cos(a+0.18)*(len*0.5), ry2=by+Math.sin(a+0.18)*(len*0.5);
@@ -766,7 +784,7 @@ function hairMarkup(style,cx,cy,headRx,headRy,ink,rng) {
   } else if(style==='short_messy'){
     for(let i=0;i<16;i++){
       const a=-Math.PI+(i/15)*Math.PI;
-      const r1=headRx*0.9, r2=r1+12+rng()*12;
+      const e=edge&&edge(a), r1=e?e-2:headRx*0.9, r2=r1+12+rng()*12;
       out+=`<path d="${roughLine(cx+Math.cos(a)*r1,cy+Math.sin(a)*r1,cx+Math.cos(a)*r2,cy+Math.sin(a)*r2-4,rng,3)}" stroke="${ink}" stroke-width="${(0.9+rng()*0.8).toFixed(1)}" fill="none"/>`;
     }
   } else if(style==='long_wild'){
@@ -1742,8 +1760,9 @@ function renderFromTraits(picks, index, seed, opts) {
   // hair strands (dreads, long hair...) are masked off around the mouth so they never cover it
   svg+=`<mask id="hm${sid}" maskUnits="userSpaceOnUse" x="${-OX}" y="0" width="${SW}" height="${H}"><rect x="${-OX}" width="${SW}" height="${H}" fill="#fff"/><ellipse cx="${cx}" cy="${cy+48}" rx="36" ry="21" fill="#000"/></mask><g mask="url(#hm${sid})">`;
   const hairLive = (m) => animate ? liveHair(m, hair.id, cx, cy, headRx, headRy, ((seed??0)*5813+index*197+29)>>>0) : m;
-  svg+=hairLive(hairMarkup(hair.id, cx, cy, headRx, headRy, ink, mulberry32((seed??0)*100003+index+7)));
-  if(faceInk!==ink) svg+=`<g clip-path="url(#hw${sid})">`+hairLive(hairMarkup(hair.id, cx, cy, headRx, headRy, faceInk, mulberry32((seed??0)*100003+index+7)))+'</g>';
+  const headEdge = headEdgeFn(headPath, cx, cy);
+  svg+=hairLive(hairMarkup(hair.id, cx, cy, headRx, headRy, ink, mulberry32((seed??0)*100003+index+7), headEdge));
+  if(faceInk!==ink) svg+=`<g clip-path="url(#hw${sid})">`+hairLive(hairMarkup(hair.id, cx, cy, headRx, headRy, faceInk, mulberry32((seed??0)*100003+index+7), headEdge))+'</g>';
   svg+='</g>';
   const rngN=mulberry32((seed??0)*100003+index+9);
   const noseType=Math.floor(rngN()*3);
