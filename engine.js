@@ -1647,8 +1647,9 @@ function renderFromTraits(picks, index, seed, opts) {
   const poseId = (picks.pose && picks.pose.id) || 'front', poseR = mulberry32(((seed ?? 0) * 6007 + index * 173 + 89) >>> 0);
   const poseSide = poseR() < 0.5 ? -1 : 1, poseTilt = poseId === 'tilt' ? (6 + poseR() * 4) * poseSide : poseId === 'lean' ? 8 * -poseSide : 0;
   if (poseId === 'close_up') {
-    VB = VB * 0.78;
-    VB_Y = Math.max(0, Math.min(topNeed - 6, cy - VB * 0.42));   // never crop into the hair
+    // keep the normal frame's top edge (which already clears the tallest hair) and trim from the bottom and
+    // sides only, so a close-up never cuts hair, horns or antennae off at the top
+    VB = VB * 0.84;
     VB_X = cx - VB / 2;
   } else if (poseId === 'off_centre' || poseId === 'lean') {
     // shift the frame so the figure sits to one side; never past the drawn stage
