@@ -96,9 +96,10 @@ var LIVE_HEAD_POSES = {
   float:        [[0,0,0,8],[0.3,0.5,-0.5,6],[0,0,-0.8,8],[-0.3,-0.5,-0.5,6]]
 };
 var LIVE_HEAD_MOVES = Object.keys(LIVE_HEAD_POSES);
-function liveHeadMove(r, px, py, k, s) {
+function liveHeadMove(r, px, py, k, s, kinds) {
   k = k || 1; s = s || 1;
-  var kind = LIVE_HEAD_MOVES[Math.floor(r() * LIVE_HEAD_MOVES.length)];
+  var pool = (kinds && kinds.length) ? kinds : LIVE_HEAD_MOVES;
+  var kind = pool[Math.floor(r() * pool.length)];
   var a = (3 + r() * 3) * s, m = (4 + r() * 5) * k, dir = r() < 0.5 ? -1 : 1;
   var tempo = [1, 1, 1.5, 2][Math.floor(r() * 4)];          // on ones, or held longer (on twos)
   var poses = LIVE_HEAD_POSES[kind], F = 1 / STOP_FPS;
@@ -349,6 +350,15 @@ const TRAITS = {
     { id: 'knotted',   weight: 60, rarity: 'common' },     // the band with a knot and one tail
     { id: 'long_wrap', weight: 40, rarity: 'uncommon' }    // a chunky double wrap with two long fringed tails
   ],
+  // mood: how a character moves when animated (stills never change). Own seeded stream, so adding it changed
+  // no other trait on any piece. It picks the head moves, blink rhythm, glances, brow lift and overall tempo.
+  mood: [
+    { id: 'calm',    weight: 30, rarity: 'common' },     // slow sways and nods, easy blinks
+    { id: 'curious', weight: 24, rarity: 'common' },     // tilts, leans in, looks around, glances side to side
+    { id: 'sleepy',  weight: 18, rarity: 'uncommon' },   // heavy lids, slow drowsy nods, long blinks
+    { id: 'jittery', weight: 16, rarity: 'uncommon' },   // quick darting eyes, double blinks, everything a bit faster
+    { id: 'shy',     weight: 12, rarity: 'rare' }        // small movements, peeks, keeps glancing down and away
+  ],
   // aura: only ever on rare draws, and guaranteed when a piece stacks several rare traits, so a rare
   // combination looks different at a glance. gilded is 1/1-only.
   aura: [
@@ -553,12 +563,19 @@ function formHatch(x,y,w,h,rng,step,angle,ink,lightX,lightY,maxDist,baseOp,swBas
 // shared timing (blinkDur/Phase, pulseDur/Phase, spinDur/Dir) computed ONCE
 // per piece so the left and right eye animate in sync instead of drifting
 // independently. Returns `inner` unchanged when animation is off.
+// blink by mood: easy (one quick blink), heavy (sleepy half-closed lids, slow long blink), double (two in a row)
+function blinkShape(kind, at) {
+  const k = (v) => (+v).toFixed(3);
+  if (kind === 'heavy') return 'values="1,0.62;1,0.62;1,0.1;1,0.1;1,0.62;1,0.62" keyTimes="0;' + k(Math.min(at, 0.7)) + ';' + k(Math.min(at, 0.7) + 0.08) + ';' + k(Math.min(at, 0.7) + 0.2) + ';' + k(Math.min(at, 0.7) + 0.26) + ';1"';
+  if (kind === 'double') { const a = Math.min(at, 0.84); return 'values="1,1;1,1;1,0.1;1,1;1,0.1;1,1;1,1" keyTimes="0;' + k(a) + ';' + k(a + 0.03) + ';' + k(a + 0.06) + ';' + k(a + 0.09) + ';' + k(a + 0.12) + ';1"'; }
+  return at > 0.5 ? 'values="1,1;1,1;1,0.1;1,1;1,1" keyTimes="0;0.9;0.94;0.98;1"' : 'values="1,1;1,1;1,0.08;1,1;1,1" keyTimes="0;0.44;0.5;0.56;1"';
+}
 function wrapEyeAnim(inner, style, cx, cy, animOpts) {
   if (!animOpts || !animOpts.animate) return inner;
   // every eye style also blinks now and then (round eyes already do), so every character feels alive
   if (style !== 'round') {
     const { blinkDur, blinkPhase } = animOpts;
-    inner = `<g transform="translate(${cx},${cy})"><animateTransform attributeName="transform" type="scale" additive="sum" values="1,1;1,1;1,0.1;1,1;1,1" keyTimes="0;0.9;0.94;0.98;1" dur="${blinkDur}s" begin="-${blinkPhase}s" repeatCount="indefinite"/><g transform="translate(${-cx},${-cy})">${inner}</g></g>`;
+    inner = `<g transform="translate(${cx},${cy})"><animateTransform attributeName="transform" type="scale" additive="sum" ${blinkShape(animOpts.blinkKind, 0.9)} dur="${blinkDur}s" begin="-${blinkPhase}s" repeatCount="indefinite"/><g transform="translate(${-cx},${-cy})">${inner}</g></g>`;
   }
   const { blinkDur, blinkPhase, pulseDur, pulsePhase, spinDur, spinDir } = animOpts;
   if (style === 'spiral') {
@@ -567,7 +584,7 @@ function wrapEyeAnim(inner, style, cx, cy, animOpts) {
   if (style === 'round') {
     // Quick blink (vertical squeeze) with a long pause between — realistic
     // rhythm rather than a continuous flutter.
-    return `<g transform="translate(${cx},${cy})"><animateTransform attributeName="transform" type="scale" additive="sum" values="1,1;1,1;1,0.08;1,1;1,1" keyTimes="0;0.44;0.5;0.56;1" dur="${blinkDur}s" begin="-${blinkPhase}s" repeatCount="indefinite"/><g transform="translate(${-cx},${-cy})">${inner}</g></g>`;
+    return `<g transform="translate(${cx},${cy})"><animateTransform attributeName="transform" type="scale" additive="sum" ${blinkShape(animOpts.blinkKind, 0.44)} dur="${blinkDur}s" begin="-${blinkPhase}s" repeatCount="indefinite"/><g transform="translate(${-cx},${-cy})">${inner}</g></g>`;
   }
   if (style === 'x_eyes') {
     return `<g opacity="1"><animate attributeName="opacity" values="1;0.5;1" dur="${pulseDur}s" begin="-${pulsePhase}s" repeatCount="indefinite"/>${inner}</g>`;
@@ -1486,6 +1503,8 @@ function renderFromTraits(picks, index, seed, opts) {
   // on/off never changes which traits were picked — same safety pattern used
   // for the glyph engine. Both eyes share these values so they move in sync.
   let eyeAnimOpts = null;
+  const mm0 = MOOD_MOTION[(picks.mood && picks.mood.id) || 'calm'] || MOOD_MOTION.calm;
+  const moodRng = mulberry32(((seed ?? 0) * 8191 + index * 211 + 57) >>> 0);
   if (animate) {
     const animRng = mulberry32((seed ?? 0) * 70001 + index * 9973 + 3);
     eyeAnimOpts = {
@@ -1495,7 +1514,8 @@ function renderFromTraits(picks, index, seed, opts) {
       pulseDur: (2.2 + animRng() * 1.8).toFixed(2),
       pulsePhase: (animRng() * 2).toFixed(2),
       spinDur: (6 + animRng() * 6).toFixed(2),
-      spinDir: animRng() < 0.5 ? 1 : -1
+      spinDir: animRng() < 0.5 ? 1 : -1,
+      blinkKind: mm0.blink
     };
   }
 
@@ -1600,11 +1620,16 @@ function renderFromTraits(picks, index, seed, opts) {
     tr(); const apart = false, marks = [word], n = 1, placed = [];
     const bgL = hexLuma(background.bg), far = (c) => Math.abs(hexLuma(c) - bgL);
     const tagCol = far(accent) >= 95 && far(accent) >= far(ink) * 0.6 ? accent : ink;
-    const hx = headRx + 34, hy = headRy + 48;
-    for (let t = 0; t < 80 && placed.length < n; t++) {
-      const x = VB_X + 26 + tr() * (VB - 52), y = VB_Y + 24 + tr() * (cy + headRy * 0.55 - VB_Y - 24);
-      if (((x-cx)/hx)**2 + ((y-(cy-12))/hy)**2 < 1) continue;           // keep clear of head + hair
-      if (placed.some(([px,py]) => Math.hypot(px-x, py-y) < (apart ? 48 : 62))) continue; // spread them out
+    // the whole word (not just its centre) keeps a clear gap from the head, hair, ears and horns: every corner of
+    // the word's box must sit outside a wide ellipse round the head. If no spot clears it, the roomiest spot is used.
+    const hx = headRx + 56, hy = headRy + 62, wHalf = 27, wTop = 24;
+    const room = (x, y) => Math.min(...[[x - wHalf, y], [x + wHalf, y], [x - wHalf, y - wTop], [x + wHalf, y - wTop], [x, y - wTop / 2]].map(([px, py]) => ((px-cx)/hx)**2 + ((py-(cy-12))/hy)**2));
+    let best = null;
+    for (let t = 0; t < 160 && placed.length < n; t++) {
+      let x = VB_X + 26 + tr() * (VB - 52), y = VB_Y + 24 + tr() * (cy + headRy * 0.55 - VB_Y - 24);
+      x = Math.max(VB_X + wHalf + 6, Math.min(VB_X + VB - wHalf - 6, x)); y = Math.max(VB_Y + wTop + 6, y);
+      const rm = room(x, y);
+      if (rm < 1) { if (!best || rm > best[2]) best = [x, y, rm]; if (t < 159) continue; [x, y] = best; }
       placed.push([x, y]);
       tr(); tr();
       svg += `<g data-tag="odd">` + handLettering(marks[placed.length-1], x, y, tagCol, tr, (tr()-0.5)*24, 1.15 + tr()*0.2, true) + `</g>`;
@@ -1763,12 +1788,15 @@ function renderFromTraits(picks, index, seed, opts) {
   const browY = eyeY - Math.max(Math.max(eyeTop, eyeR + 8) + 9, // eyeR+8: the soft glow ring around every eye
      needsClearing ? eyeR * 1.45 * 0.95 + 9 : 0, accessory.id === 'glasses' ? eyeR + 4 + 9 : 0);
   { const brows = expressionMod(expression.id, eyeL, eyeR2_pos, eyeY, browY, faceInk, mulberry32((seed??0)*100003+index+8));
-    svg += animate && expression.id !== 'dead' ? liveBrows(brows, mulberry32((seed??0)*100003+index+4441), 3.5) : brows; }
+    svg += animate && expression.id !== 'dead' ? liveBrows(brows, mulberry32((seed??0)*100003+index+4441), mm0.brow) : brows; }
+  const glanceOn = animate && mm0.glance && expression.id !== 'dead';
+  if (glanceOn) svg += '<g>' + liveGlance(mm0.glance, moodRng);
   svg+=starburstEye(eyeL,eyeY,eyeR,eyeSpikes,eyeColor.hex,eyeColor.glow,mulberry32((seed??0)*100003+index+10),hollow,eyeStyle.id,faceInk,eyeAnimOpts);
   svg+=starburstEye(eyeR2_pos,eyeY,eyeR,eyeSpikes,eyeColor.hex,eyeColor.glow,mulberry32((seed??0)*100003+index+11),hollow,eyeStyle.id,faceInk,eyeAnimOpts);
+  if (glanceOn) svg += '</g>';
   { const mm = mouthMarkup(mouth.id, cx, cy, faceInk, mulberry32((seed??0)*100003+index+12)); svg += animate && expression.id !== 'dead' ? liveMouth(mm, mouth.id, cx, cy, ((seed??0)*6271+index*151+41)>>>0) : mm; }
   svg+=accessoryMarkup(accessory.id, cx, cy, eyeL, eyeR2_pos, eyeY, eyeR, /scar|tattoo/.test(accessory.id)?faceInk:ink, eyeColor.hex, mulberry32((seed??0)*100003+index+13), headRy, hair.id, isOneOfOne, background.bg, clothing.id, headPath);
-  if (animate) { const hm = liveHeadMove(mulberry32(((seed??0)*7717+index*131+3019)>>>0), cx, cy+headRy, 1, 1);
+  if (animate) { const hm = liveHeadMove(mulberry32(((seed??0)*7717+index*131+3019)>>>0), cx, cy+headRy, mm0.k, mm0.s, mm0.kinds);
     svg = svg.slice(0, headShadowStart) + hm.open + svg.slice(headShadowStart, headShadowEnd) + hm.close + svg.slice(headShadowEnd, headMark) + hm.open + svg.slice(headMark) + hm.close; }
   svg+='</g>';
   // gilded (1/1 only): every line of the figure is drawn in gold ink instead of black/white
@@ -1780,7 +1808,7 @@ function renderFromTraits(picks, index, seed, opts) {
   }
   // brush-weight linework: thicken every stroke in the figure (the crop adds a further 1.33x)
   svg=svg.slice(0,figStart)+svg.slice(figStart).replace(/stroke-width="([\d.]+)"/g,(m,w)=>`stroke-width="${(parseFloat(w)*1.25).toFixed(2)}"`);
-  if (animate) svg = stopMotionAnims(svg);   // v3 polish: every tween becomes held, frame-snapped poses
+  if (animate) svg = stopMotionAnims(snapLoops(svg, mm0.tempo));   // clean 6 s loops, mood tempo, then v3 polish: every tween becomes held, frame-snapped poses
   svg+='</svg>';
   return svg;
 }
@@ -1855,6 +1883,50 @@ function pickScarfStyle(seed, index, clothingId, lockIds) {
   const live = TRAITS.scarfStyle.filter(t => !t.retired);
   return weightedPick(mulberry32((seed ?? 0) * 100003 + index + 239), lockedPool(live, lockIds));
 }
+function pickMood(seed, index, lockIds) {
+  return weightedPick(mulberry32((seed ?? 0) * 100003 + index + 251), lockedPool(TRAITS.mood, lockIds));
+}
+// per-mood motion: head move kinds, head size (k) and turn (s), tempo (all timings x), brow lift, blink shape, glance
+const MOOD_MOTION = {
+  calm:    { kinds: ['sway', 'nod', 'float', 'groove'], k: 0.8, s: 0.8, tempo: 1.15, brow: 3, blink: 'easy', glance: 'slow' },
+  curious: { kinds: ['curious_tilt', 'look_around', 'lean_in', 'peek', 'double_take'], k: 1.1, s: 1.2, tempo: 1, brow: 5, blink: 'easy', glance: 'scan' },
+  sleepy:  { kinds: ['nod', 'float'], k: 0.9, s: 0.7, tempo: 1.5, brow: 1.2, blink: 'heavy', glance: null },
+  jittery: { kinds: ['shake', 'bounce', 'double_take', 'look_around'], k: 1.2, s: 1.3, tempo: 0.7, brow: 4, blink: 'double', glance: 'dart' },
+  shy:     { kinds: ['peek', 'sway', 'nod'], k: 0.55, s: 0.6, tempo: 1.1, brow: 2, blink: 'easy', glance: 'away' }
+};
+// eyes glance together: held looks with quick snaps between, the way a stop-motion puppet's eyes move
+function liveGlance(kind, r) {
+  const t = (v) => (+v).toFixed(2), sx = r() < 0.5 ? -1 : 1;
+  const P = {
+    slow: [[0,0,10],[2.2*sx,0,8],[0,0,6]],
+    scan: [[0,0,4],[-3,0,4],[0,0,1],[3,0,4],[0,-1,3],[0,0,2]],
+    dart: [[0,0,3],[2.5*sx,0,1],[-2.5*sx,0.5,1.5],[0,0,2],[1.5*sx,-1,1],[0,0,2]],
+    away: [[0,0,4],[3*sx,2.5,6],[1.5*sx,1.5,1],[0,0,3],[3*sx,2.5,4],[0,0,2]]
+  }[kind];
+  let tot = P.reduce((a, p) => a + p[2], 0), acc = 0;
+  const keys = [], vals = [];
+  P.forEach((p) => { keys.push(t(acc / tot)); vals.push(t(p[0]) + ' ' + t(p[1])); acc += p[2]; });
+  const dur = t(tot * (0.55 + r() * 0.2)), at = t(r() * tot);
+  return '<animateTransform attributeName="transform" type="translate" values="' + vals.join(';') + '" keyTimes="' + keys.join(';') + '" calcMode="discrete" dur="' + dur + 's" begin="-' + at + 's" repeatCount="indefinite"/>';
+}
+// clean loops: every repeating timer is snapped to divide the 6 s loop (on the 12 fps grid), and positive delays
+// become the matching negative phase, so a piece's motion repeats exactly every 6 s and a 6 s GIF joins seamlessly.
+// tempo (from the mood) scales every timing first: >1 slower, <1 quicker.
+var LOOP_SEC = 6;
+function snapLoops(svg, tempo) {
+  var frames = Math.round(LOOP_SEC * STOP_FPS), divs = [];
+  for (var n = 1; n <= frames; n++) if (frames % n === 0) divs.push(n);
+  return svg.replace(/<(animate|animateTransform)\b([^>]*?)\/>/g, function (whole, tag, at) {
+    if (!/repeatCount="indefinite"/.test(at)) return whole;
+    var dm = at.match(/\bdur="([\d.]+)s"/); if (!dm) return whole;
+    var d = parseFloat(dm[1]) * (tempo || 1), want = LOOP_SEC / d, best = 1;
+    divs.forEach(function (n) { if (Math.abs(Math.log(n / want)) < Math.abs(Math.log(best / want))) best = n; });
+    var nd = LOOP_SEC / best;
+    at = at.replace(/\bdur="[\d.]+s"/, 'dur="' + (+nd.toFixed(4)) + 's"');
+    at = at.replace(/\bbegin="(-?)([\d.]+)s"/, function (m, neg, b) { var ph = (parseFloat(b) * nd / parseFloat(dm[1])) % nd; if (!neg) ph = (nd - ph) % nd; return 'begin="-' + (+ph.toFixed(4)) + 's"'; });
+    return '<' + tag + at + '/>';
+  });
+}
 // rare traits a piece is wearing (signature-level traits only; tag is decoration)
 const RARE_COUNT_KEYS = ['background','headShape','headFill','hair','eyeColor','eyeStyle','mouth','clothing','accessory','expression','inkStyle','build','feature'];
 function rareCount(picks) { return RARE_COUNT_KEYS.reduce((n, k) => n + (picks[k] && picks[k].rarity === 'rare' ? 1 : 0), 0); }
@@ -1875,7 +1947,7 @@ function pickAura(seed, index, isOneOfOne, rares, lockIds) {
   return weightedPick(r, regular);
 }
 // every trait key a piece carries, in display order
-const TRAIT_KEYS = ['background','headShape','headFill','hair','eyeColor','eyeStyle','mouth','clothing','scarfColor','scarfStyle','build','feature','accessory','expression','tag','inkStyle','aura'];
+const TRAIT_KEYS = ['background','headShape','headFill','hair','eyeColor','eyeStyle','mouth','clothing','scarfColor','scarfStyle','build','feature','accessory','expression','tag','inkStyle','aura','mood'];
 // half-width and corner radius of the shoulders for each build (none of them as wide as the old,
 // squat 1.38x-head bust, so no build reads compressed)
 function buildDims(buildId, headRx) {
@@ -1919,6 +1991,7 @@ function generatePiece(index, seed, tier, opts) {
   picks.scarfColor = pickScarfColor(seed, index, picks.clothing.id);
   picks.scarfStyle = pickScarfStyle(seed, index, picks.clothing.id);
   picks.aura = pickAura(seed, index, isOneOfOne, rareCount(picks));
+  picks.mood = pickMood(seed, index);
 
   const svg = renderFromTraits(picks, index, seed, { isOneOfOne });
   const traits = {}, rarity = {};
@@ -2148,7 +2221,7 @@ const api = { characterName, generatePiece, generateBatch, TRAITS, TIER_FALLBACK
   ONE_OF_ONE_HEADFILL_WEIGHTS, pickOneOfOneHeadFill,
   ONE_OF_ONE_ONLY_EYE_COLORS, pickEyeColorForPiece,
   ONE_OF_ONE_ONLY_HAIR, pickHairForPiece,
-  pickFeature, pickAura, pickScarfColor, pickScarfStyle, rareCount, AURA_RARE_STACK, ONE_OF_ONE_ONLY_AURAS, ONE_OF_ONE_AURA_WEIGHTS, TRAIT_KEYS,
+  pickFeature, pickAura, pickScarfColor, pickScarfStyle, pickMood, MOOD_MOTION, LOOP_SEC, rareCount, AURA_RARE_STACK, ONE_OF_ONE_ONLY_AURAS, ONE_OF_ONE_AURA_WEIGHTS, TRAIT_KEYS,
   LIGHT_BACKGROUND_IDS, DARK_BACKGROUND_FALLBACK_IDS, resolveEyeBackgroundConflict,
   ONE_OF_ONE_SIGNATURE_COMBOS, SIGNATURE_TRAIT_KEYS, resolveSignatureCombo,
   maybeSignatureCombo, matchesAnySignature, breakSignatureMatch };
