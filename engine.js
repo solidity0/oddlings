@@ -390,9 +390,11 @@ const TRAITS = {
   pose: [
     { id: 'front',      weight: 55, rarity: 'common' },
     { id: 'tilt',       weight: 15, rarity: 'common' },     // head cocked to one side
-    { id: 'off_centre', weight: 12, rarity: 'uncommon' },   // figure sits to one side, leaving open sky
+    // off_centre and lean are retired: they pushed the figure to one side of the frame, which read as lopsided.
+    // Their weights stay so every other piece keeps its pose; a draw that lands on one becomes front / tilt instead.
+    { id: 'off_centre', weight: 12, rarity: 'uncommon', retired: true, becomes: 'front' },
     { id: 'close_up',   weight: 10, rarity: 'uncommon' },   // cropped in tight on the face
-    { id: 'lean',       weight: 8,  rarity: 'rare' }        // off-centre with the head tipped toward the open side
+    { id: 'lean',       weight: 8,  rarity: 'rare', retired: true, becomes: 'tilt' }
   ],
   // aura: only ever on rare draws, and guaranteed when a piece stacks several rare traits, so a rare
   // combination looks different at a glance. gilded is 1/1-only.
@@ -1644,21 +1646,13 @@ function renderFromTraits(picks, index, seed, opts) {
   VB_Y = Math.min(VB_Y, H - VB);
   let VB_X = cx - VB / 2;
   // pose framing (own stream; 'front' leaves the frame exactly as it was)
-  const poseId = (picks.pose && picks.pose.id) || 'front', poseR = mulberry32(((seed ?? 0) * 6007 + index * 173 + 89) >>> 0);
-  const poseSide = poseR() < 0.5 ? -1 : 1, poseTilt = poseId === 'tilt' ? (6 + poseR() * 4) * poseSide : poseId === 'lean' ? 8 * -poseSide : 0;
+  const poseRaw = (picks.pose && picks.pose.id) || 'front', poseId = poseRaw === 'off_centre' ? 'front' : poseRaw === 'lean' ? 'tilt' : poseRaw, poseR = mulberry32(((seed ?? 0) * 6007 + index * 173 + 89) >>> 0);
+  const poseSide = poseR() < 0.5 ? -1 : 1, poseTilt = poseId === 'tilt' ? (6 + poseR() * 4) * poseSide : 0;
   if (poseId === 'close_up') {
     // keep the normal frame's top edge (which already clears the tallest hair) and trim from the bottom and
     // sides only, so a close-up never cuts hair, horns or antennae off at the top
     VB = VB * 0.84;
     VB_X = cx - VB / 2;
-  } else if (poseId === 'off_centre' || poseId === 'lean') {
-    // shift the frame so the figure sits to one side; never past the drawn stage
-    let lo = -OX, hi = W + OX - VB;
-    const room = poseSide > 0 ? hi - VB_X : VB_X - lo;
-    if (room < VB * 0.08) {   // frame already fills the stage: crop in a little so there is room to move
-      VB = VB * 0.86; VB_Y = Math.max(0, Math.min(topNeed - (poseTilt ? 18 : 6), H - VB));   // keep the top (a tipped head rises at one corner) VB_X = cx - VB / 2; lo = -OX; hi = W + OX - VB;
-    }
-    VB_X = Math.max(lo, Math.min(hi, VB_X + poseSide * VB * 0.13));
   }
   const accent=eyeColor.hex, lightBg=!isDark;
   // v3 polish: the spot colour for new marks (antenna tips, compositions, cosmic sparkles). Black eyes would make it
@@ -1973,7 +1967,9 @@ function pickScarfStyle(seed, index, clothingId, lockIds) {
   return weightedPick(mulberry32((seed ?? 0) * 100003 + index + 239), lockedPool(live, lockIds));
 }
 function pickPose(seed, index, lockIds) {
-  return weightedPick(mulberry32((seed ?? 0) * 100003 + index + 271), lockedPool(TRAITS.pose, lockIds));
+  const live = lockIds && lockIds.length ? TRAITS.pose.filter(t => !t.retired) : TRAITS.pose;
+  const p = weightedPick(mulberry32((seed ?? 0) * 100003 + index + 271), lockedPool(live, lockIds));
+  return p.retired ? TRAITS.pose.find(t => t.id === p.becomes) : p;
 }
 function pickMood(seed, index, lockIds) {
   return weightedPick(mulberry32((seed ?? 0) * 100003 + index + 251), lockedPool(TRAITS.mood, lockIds));
