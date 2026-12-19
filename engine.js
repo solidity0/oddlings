@@ -1096,8 +1096,19 @@ function liveBrows(markup, r, amp) {
 // tentacles writhe, long hair and dreads swing, spikes quiver, horns stay rigid. A tentacle's suckers
 // move with their tentacle. Own seeded stream: stills never change, and both copies of the hair (plain and
 // face-ink) get identical motion because they are drawn from the same seed.
+// animate only: ears and horns mostly hold still, then flick - a quick twitch about their root with a little
+// overshoot and settle - every few seconds, each at its own pace and phase (the stop-motion pass snaps it to frames).
+function liveFlick(markup, x, y, amp, r) {
+  const t = (v) => (+v).toFixed(2), dir = r() < 0.5 ? 1 : -1, a = amp * (0.7 + r() * 0.6), dur = t(3.2 + r() * 3.4), at = t(r() * 6);
+  const v = [0, 0, a * dir, -a * dir * 0.45, a * dir * 0.2, 0, 0].map((d) => t(d) + ' ' + t(x) + ' ' + t(y)).join(';');
+  return '<g>' + markup + '<animateTransform attributeName="transform" type="rotate" values="' + v + '" keyTimes="0;0.62;0.67;0.73;0.79;0.85;1" dur="' + dur + 's" begin="-' + at + 's" repeatCount="indefinite"/></g>';
+}
 function liveHair(markup, id, cx, cy, headRx, headRy, seed) {
-  if (!markup || id === 'none' || /^horns/.test(id)) return markup;
+  if (!markup || id === 'none') return markup;
+  if (/^horns/.test(id)) { // horns: each one twitches stiffly about its base
+    const r = mulberry32(seed);
+    return (markup.match(/<path\b[^>]*\/>/g) || [markup]).map((h) => { const m = / d="M ?(-?[\d.]+)[ ,](-?[\d.]+)/.exec(h); return m ? liveFlick(h, +m[1], +m[2], 4, r) : h; }).join('');
+  }
   const r = mulberry32(seed), t = (v) => (+v).toFixed(2), sp = '0.45 0 0.55 1';
   const AMP = { tentacles: [6, 10], long_wild: [3, 5.5], dreads: [3, 5.5], bush: [2, 3.5], short_messy: [3, 5], spiky: [2.5, 4.5], bandana: [1.5, 3] }[id] || [2, 4];
   // split into top-level elements; a path starts a strand, anything else (suckers, beads) joins the strand before it
@@ -1607,13 +1618,15 @@ function renderFromTraits(picks, index, seed, opts) {
   // v3 polish odd features that sit BEHIND the head (ears, antennae): the head's own fill covers their roots
   if (featureId==='pointy_ears') {
     const er = mulberry32((seed??0)*100003+index+611), ey = eyeY + 4 + rj(er, 4);
+    const flick = mulberry32(((seed??0)*7919+index*131+617)>>>0); // own stream: stills never change
     for (const side of [-1, 1]) {
-      const ex = headXAt(headPath, ey, cx, side) ?? (cx + side * headRx), o = side;
+      const ex = headXAt(headPath, ey, cx, side) ?? (cx + side * headRx), o = side, earAt = svg.length;
       const d = roughPath([[ex - o*14, ey - 18], [ex + o*10, ey - 26], [ex + o*30, ey - 44 + rj(er, 4)], [ex + o*16, ey - 6], [ex + o*6, ey + 16], [ex - o*12, ey + 14]], er, 1.2);
       svg += `<path d="${d}" fill="none" stroke="${accent}" stroke-width="${(sw*3.2).toFixed(1)}" stroke-linejoin="round" opacity="0.75" transform="translate(-3.5 -2.5)"/>`;
       svg += `<path d="${d}" fill="${headSkin}" stroke="${ink}" stroke-width="${sw}" stroke-linejoin="round"/>`;
       const inner = `M${(ex + o*4).toFixed(1)},${(ey + 8).toFixed(1)} Q${(ex + o*16).toFixed(1)},${(ey - 8).toFixed(1)} ${(ex + o*20).toFixed(1)},${(ey - 30).toFixed(1)}`;
       svg += `<path d="${inner}" stroke="${darkHead && !isDark ? '#e6e0d2' : ink}" stroke-width="${(sw*0.7).toFixed(1)}" fill="none" opacity="0.7"/>`;
+      if (animate) svg = svg.slice(0, earAt) + liveFlick(svg.slice(earAt), ex, ey + 10, 9, flick);
     }
   } else if (antennaUp) {
     const ar = mulberry32((seed??0)*100003+index+613);
