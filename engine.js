@@ -1530,6 +1530,11 @@ function renderFromTraits(picks, index, seed, opts) {
   const spot = hexLuma(accent) < 50 ? (lightBg ? '#3a3a3a' : '#d8d2c4') : accent;
   // stark whites become warm paper; darks stay as they are
   const paper = lightBg && background.bg !== '#888888' && !background.tone ? '#F1EBDF' : background.bg;
+  // flat colour backgrounds: head and body shadows take the background's own hue (a warm brown shadow on a cool
+  // blue read as dirty grey); paper backgrounds keep the warm ink-wash brown
+  const toneShade = lightBg && background.tone ? shadeColor(background.bg, -55) : null;
+  const mixHex = (a, b, t) => '#' + [0, 2, 4].map((o) => Math.round(parseInt(a.substr(1 + o, 2), 16) * (1 - t) + parseInt(b.substr(1 + o, 2), 16) * t).toString(16).padStart(2, '0')).join('');
+  const toneSkin = toneShade ? mixHex('#FBF7EF', background.bg, 0.1) : null, shadeOp = (paperOp) => toneShade ? paperOp + 0.1 : paperOp;
   let svg=`<svg width="${SW}" height="${H}" viewBox="${VB_X} ${VB_Y} ${VB} ${VB}" xmlns="http://www.w3.org/2000/svg">`;
   svg+=`<rect x="${-OX}" width="${SW}" height="${H}" fill="${paper}"/>`;
   const sidePat=bgPattern(background.pattern, background.bg, mulberry32((seed??0)*100003+index+31), ink);
@@ -1569,7 +1574,7 @@ function renderFromTraits(picks, index, seed, opts) {
   // shadow / glow without SVG filters (filters render soft inside <img> on mobile Safari):
   // stacked offset copies of the head silhouette with widening strokes read as a soft shadow
   const headShadowStart = svg.length;
-  { const sc = lightBg ? '#3b2f22' : accent, dx = lightBg ? 7 : 0, dy = lightBg ? 9 : 0;
+  { const sc = lightBg ? (toneShade || '#3b2f22') : accent, dx = lightBg ? 7 : 0, dy = lightBg ? 9 : 0;
     // one crisp offset silhouette (the old stack of wide faint strokes read as blur)
     const layers = lightBg ? [[0,0.13]] : [[6,0.2]];
     for (const [w,o] of layers) svg+=`<path d="${headPath}" fill="${sc}" stroke="${sc}" stroke-width="${w}" stroke-linejoin="round" opacity="${o}" transform="translate(${dx} ${dy})"/>`; }
@@ -1577,14 +1582,14 @@ function renderFromTraits(picks, index, seed, opts) {
   svg+=`<g>`;
   // v3.1 body: solid neck + rounded shoulders matching the head (same base fill, wash shading,
   // accent rim and soft shadow), sized to the head; clothing linework is drawn on top of it
-  { const skin = lightBg ? '#FBF7EF' : '#151515', shade = lightBg ? '#2b241d' : '#000';
+  { const skin = lightBg ? (toneSkin || '#FBF7EF') : '#151515', shade = lightBg ? (toneShade || '#2b241d') : '#000';
     const neckY = cy + bodyRy - 4, sy = neckY + 26, { Wb, r, sl = 0 } = buildDims(picks.build ? picks.build.id : 'soft', headRx), bot = H + 40; // shoulders per 'build' trait
     const nw = Math.max(12, headRx * 0.2);
     const f = (v) => v.toFixed(1), ti = Wb * 0.32;  // sloped builds: flat only across the collar, then down to the shoulder
     const bust = !sl ? `M${(cx-Wb).toFixed(1)},${bot} L${(cx-Wb).toFixed(1)},${(sy+r).toFixed(1)} Q${(cx-Wb).toFixed(1)},${sy} ${(cx-Wb+r).toFixed(1)},${sy} L${(cx+Wb-r).toFixed(1)},${sy} Q${(cx+Wb).toFixed(1)},${sy} ${(cx+Wb).toFixed(1)},${(sy+r).toFixed(1)} L${(cx+Wb).toFixed(1)},${bot} Z`
       : `M${f(cx-Wb)},${bot} L${f(cx-Wb)},${f(sy+sl+r)} Q${f(cx-Wb)},${f(sy+sl)} ${f(cx-Wb+r)},${f(sy+sl*0.75)} Q${f(cx-ti-6)},${f(sy+2)} ${f(cx-ti)},${f(sy)} L${f(cx+ti)},${f(sy)} Q${f(cx+ti+6)},${f(sy+2)} ${f(cx+Wb-r)},${f(sy+sl*0.75)} Q${f(cx+Wb)},${f(sy+sl)} ${f(cx+Wb)},${f(sy+sl+r)} L${f(cx+Wb)},${bot} Z`;
     const neck = `M${(cx-nw).toFixed(1)},${(neckY-8).toFixed(1)} L${(cx+nw).toFixed(1)},${(neckY-8).toFixed(1)} L${(cx+nw+3).toFixed(1)},${(sy+6).toFixed(1)} L${(cx-nw-3).toFixed(1)},${(sy+6).toFixed(1)} Z`;
-    const sc = lightBg ? '#3b2f22' : accent, dx = lightBg ? 7 : 0, dy = lightBg ? 9 : 0;
+    const sc = lightBg ? (toneShade || '#3b2f22') : accent, dx = lightBg ? 7 : 0, dy = lightBg ? 9 : 0;
     for (const [w,o] of (lightBg ? [[0,0.12]] : [[6,0.18]])) svg+=`<path d="${bust}" fill="${sc}" stroke="${sc}" stroke-width="${w}" stroke-linejoin="round" opacity="${o}" transform="translate(${dx} ${dy})"/>`;
     svg+=`<path d="${bust}" fill="none" stroke="${accent}" stroke-width="${(sw*3.2).toFixed(1)}" stroke-linejoin="round" opacity="0.75" transform="translate(-3.5 -2.5)"/>`;
     svg+=`<path d="${bust}" fill="${skin}"/><path d="${neck}" fill="${skin}"/>`;
@@ -1593,7 +1598,7 @@ function renderFromTraits(picks, index, seed, opts) {
     // used to float as a stray bar over the sloped boxy shoulders)
     svg+=`<clipPath id="cl${sid}"><path d="${bust}"/><path d="${neck}"/>${/^scarf/.test(clothing.id) ? `<rect x="${-OX}" y="0" width="${SW}" height="${(sy-6).toFixed(1)}"/>` : ''}</clipPath>`;
     svg+=`<clipPath id="bw${sid}"><path d="${bust}"/><path d="${neck}"/></clipPath><g clip-path="url(#bw${sid})">`
-       + `<ellipse cx="${(cx+Wb*0.75).toFixed(1)}" cy="${(sy+90).toFixed(1)}" rx="${(Wb*1.0).toFixed(1)}" ry="130" fill="${shade}" opacity="${lightBg?0.16:0.45}"/>`
+       + `<ellipse cx="${(cx+Wb*0.75).toFixed(1)}" cy="${(sy+90).toFixed(1)}" rx="${(Wb*1.0).toFixed(1)}" ry="130" fill="${shade}" opacity="${lightBg?shadeOp(0.16):0.45}"/>`
        + `<ellipse cx="${(cx-Wb*0.45).toFixed(1)}" cy="${(sy+22).toFixed(1)}" rx="${(Wb*0.55).toFixed(1)}" ry="34" fill="#ffffff" opacity="${lightBg?0.4:0.06}"/>`
        + `<rect x="${(cx-nw-4).toFixed(1)}" y="${(neckY-8).toFixed(1)}" width="${(nw*2+8).toFixed(1)}" height="${(sy-neckY+14).toFixed(1)}" fill="${shade}" opacity="${lightBg?0.12:0.3}"/></g>`;
     svg+=`<path d="${roughPath(!sl ? [[cx-Wb,bot],[cx-Wb,sy+r],[cx-Wb+r*0.3,sy+r*0.3],[cx-Wb+r,sy],[cx+Wb-r,sy],[cx+Wb-r*0.3,sy+r*0.3],[cx+Wb,sy+r],[cx+Wb,bot]] : [[cx-Wb,bot],[cx-Wb,sy+sl+r],[cx-Wb+r*0.3,sy+sl+r*0.25],[cx-Wb+r,sy+sl*0.75],[cx-ti,sy],[cx+ti,sy],[cx+Wb-r,sy+sl*0.75],[cx+Wb-r*0.3,sy+sl+r*0.25],[cx+Wb,sy+sl+r],[cx+Wb,bot]],mulberry32((seed??0)*100003+index+55),jit*0.6)}" fill="none" stroke="${ink}" stroke-width="${sw}" stroke-linejoin="round" opacity="0.9"/>`;
@@ -1614,7 +1619,7 @@ function renderFromTraits(picks, index, seed, opts) {
   // accent rim light (only the outer edge shows: the head base fill covers the inner half)
   const headMark = svg.length; // live: everything from here to the accessories moves with the head
   const darkHead = headFill.id==='ink_black' || auraId==='cosmic';
-  const headSkin = darkHead ? (lightBg ? '#1a1a1a' : '#0c0c0c') : (lightBg?'#FBF7EF':'#151515');
+  const headSkin = darkHead ? (lightBg ? '#1a1a1a' : '#0c0c0c') : (lightBg?(toneSkin||'#FBF7EF'):'#151515');
   // v3 polish odd features that sit BEHIND the head (ears, antennae): the head's own fill covers their roots
   if (featureId==='pointy_ears') {
     const er = mulberry32((seed??0)*100003+index+611), ey = eyeY + 4 + rj(er, 4);
@@ -1639,11 +1644,11 @@ function renderFromTraits(picks, index, seed, opts) {
     }
   }
   svg+=`<path d="${headPath}" fill="none" stroke="${accent}" stroke-width="${(sw*3.2).toFixed(1)}" stroke-linejoin="round" opacity="0.75" transform="translate(-3.5 -2.5)"/>`;
-  svg+=`<path d="${headPath}" fill="${lightBg?'#FBF7EF':'#151515'}"/>`;
+  svg+=`<path d="${headPath}" fill="${lightBg?(toneSkin||'#FBF7EF'):'#151515'}"/>`;
   svg+=headFillMarkup(headFill.id, headPath, cx, cy, headRx, headRy, ink, mulberry32((seed??0)*100003+index+6));
   // ink-wash form shading: shadow on the lower-right, soft highlight upper-left (clipped to the head)
   svg+=`<clipPath id="hw${sid}"><path d="${headPath}"/></clipPath><g clip-path="url(#hw${sid})">`
-     + `<ellipse cx="${(cx+headRx*0.62).toFixed(1)}" cy="${(cy+headRy*0.5).toFixed(1)}" rx="${(headRx*1.05).toFixed(1)}" ry="${(headRy*1.0).toFixed(1)}" fill="${lightBg?'#2b241d':'#000'}" opacity="${lightBg?0.15:0.4}"/>`
+     + `<ellipse cx="${(cx+headRx*0.62).toFixed(1)}" cy="${(cy+headRy*0.5).toFixed(1)}" rx="${(headRx*1.05).toFixed(1)}" ry="${(headRy*1.0).toFixed(1)}" fill="${lightBg?(toneShade||'#2b241d'):'#000'}" opacity="${lightBg?shadeOp(0.15):0.4}"/>`
      + `<ellipse cx="${(cx-headRx*0.38).toFixed(1)}" cy="${(cy-headRy*0.42).toFixed(1)}" rx="${(headRx*0.5).toFixed(1)}" ry="${(headRy*0.36).toFixed(1)}" fill="#ffffff" opacity="${headFill.id==='ink_black'?0:(lightBg?0.45:0.07)}"/></g>`; // no highlight disc on ink-black heads (it read as a stray light patch)
   if (auraId === 'cosmic') {
     // the head is a window onto a night sky: deep ink, a scatter of stars, a few accent sparkles
