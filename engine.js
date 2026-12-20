@@ -119,18 +119,23 @@ function liveHeadMove(r, px, py, k, s, kinds) {
   // follow-through: things attached to the head (hair, ears, horns) trail each head move, overshoot a little and
   // settle. A damped spring chases the head pose frame by frame; the lag is its offset from the head, played on the
   // same clock (same dur and begin) inside the head group, so it adds drag without ever drifting off the head.
-  var lag = function (gain, lx, ly) {
+  // bend (optional): the part's length. Then the lag is a pure rotation about (lx, ly) - the head's sideways drag is
+  // turned into an angle - so a stalk bends from its root and never slides off the head.
+  var lag = function (gain, lx, ly, bend) {
     var per = [], f, i;
     poses.forEach(function (p, j) { for (f = 0; f < frames[j]; f++) per.push([dir * p[0] * a, dir * p[1] * m, p[2] * m]); });
-    var g = per[0].slice(), v = [0, 0, 0], outR = [], outT = [], K = 0.32, D = 0.62;
+    var g = per[0].slice(), v = [0, 0, 0], outR = [], outT = [], outB = [], K = 0.32, D = 0.62;
     for (var pass = 0; pass < 2; pass++) for (i = 0; i < per.length; i++) {
       for (var c = 0; c < 3; c++) { v[c] = (v[c] + (per[i][c] - g[c]) * K) * D; g[c] += v[c]; }
+      if (pass && bend) outB.push((((g[0] - per[i][0]) + Math.atan2(g[1] - per[i][1], bend) * 57.3) * gain).toFixed(1));
       if (pass) { outR.push(((g[0] - per[i][0]) * gain).toFixed(1)); outT.push(((g[1] - per[i][1]) * gain).toFixed(1) + ' ' + ((g[2] - per[i][2]) * gain).toFixed(1)); }
     }
     var kk = [], rr = [], tt = [];
+    if (bend) outT = outB.map(function () { return '0 0'; }), outR = outB;
     for (i = 0; i < per.length; i++) if (!i || outR[i] !== outR[i - 1] || outT[i] !== outT[i - 1]) { kk.push((i / per.length).toFixed(4)); rr.push(outR[i] + ' ' + lx.toFixed(1) + ' ' + ly.toFixed(1)); tt.push(outT[i]); }
     if (kk.length < 2) return { open: '<g>', close: '</g>' };
     var an = function (type, vals) { return '<animateTransform attributeName="transform" type="' + type + '" values="' + vals.join(';') + '" keyTimes="' + kk.join(';') + '" calcMode="discrete" dur="' + dur + 's" begin="-' + begin + 's" repeatCount="indefinite"/>'; };
+    if (bend) return { open: '<g data-lag="1">' + an('rotate', rr), close: '</g>' };
     return { open: '<g data-lag="1">' + an('rotate', rr) + '<g>' + an('translate', tt), close: '</g></g>' };
   };
   return { kind: kind, lag: lag, open: '<g data-move="' + kind + '">' + anim('rotate', rv) + '<g>' + anim('translate', tv), close: '</g></g>' };
@@ -1760,7 +1765,7 @@ function renderFromTraits(picks, index, seed, opts) {
   // accent rim light (only the outer edge shows: the head base fill covers the inner half)
   const headMark = svg.length; // live: everything from here to the accessories moves with the head
   const hm = animate ? liveHeadMove(mulberry32(((seed??0)*7717+index*131+3019)>>>0), cx, cy+headRy, mm0.k, mm0.s, mm0.kinds) : null;
-  const lagWrap = (m, gain) => { if (!hm) return m; const l = hm.lag(gain, cx, cy + headRy); return l.open + m + l.close; };
+  const lagWrap = (m, gain) => { if (!hm || !gain) return m; const l = hm.lag(gain, cx, cy + headRy); return l.open + m + l.close; };
   const darkHead = headFill.id==='ink_black' || auraId==='cosmic';
   const headSkin = darkHead ? (lightBg ? '#1a1a1a' : '#0c0c0c') : (lightBg?(toneSkin||'#FBF7EF'):'#151515');
   // v3 polish odd features that sit BEHIND the head (ears, antennae): the head's own fill covers their roots
@@ -1782,10 +1787,11 @@ function renderFromTraits(picks, index, seed, opts) {
     for (const off of stalks) {
       const bx = cx + off, by = headTop + 12, lean = off * 0.5 + rj(ar, 8), tx = bx + lean, ty = headTop - 46 - ar()*14;
       const stalk = `M${bx.toFixed(1)},${by.toFixed(1)} Q${(bx + lean*0.2 + rj(ar, 8)).toFixed(1)},${((by+ty)/2).toFixed(1)} ${tx.toFixed(1)},${ty.toFixed(1)}`;
-      svg += `<path d="${stalk}" stroke="${ink}" stroke-width="${(sw*1.1).toFixed(1)}" fill="none" stroke-linecap="round"/>`;
-      svg += `<circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="11" fill="${spot}" opacity="0.28"/>` + sparkMark(tx, ty, 9, spot, ink, ar() * 3);
+      const one = `<path d="${stalk}" stroke="${ink}" stroke-width="${(sw*1.1).toFixed(1)}" fill="none" stroke-linecap="round"/>`
+        + `<circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="11" fill="${spot}" opacity="0.28"/>` + sparkMark(tx, ty, 9, spot, ink, ar() * 3);
+      // antennae wobble after the head moves, bending from the root so the base stays on the head
+      if (animate && hm) { const l = hm.lag(1.6, bx, by, Math.hypot(tx - bx, ty - by)); svg += l.open + one + l.close; } else svg += one;
     }
-    if (animate) svg = svg.slice(0, antAt) + lagWrap(svg.slice(antAt), 1.4);   // antennae wobble after the head moves
   }
   svg+=`<path d="${headPath}" fill="none" stroke="${accent}" stroke-width="${(sw*3.2).toFixed(1)}" stroke-linejoin="round" opacity="0.75" transform="translate(-3.5 -2.5)"/>`;
   svg+=`<path d="${headPath}" fill="${lightBg?(toneSkin||'#FBF7EF'):'#151515'}"/>`;
@@ -1813,8 +1819,9 @@ function renderFromTraits(picks, index, seed, opts) {
   svg+=`<mask id="hm${sid}" maskUnits="userSpaceOnUse" x="${-OX}" y="0" width="${SW}" height="${H}"><rect x="${-OX}" width="${SW}" height="${H}" fill="#fff"/><ellipse cx="${cx}" cy="${cy+48}" rx="36" ry="21" fill="#000"/></mask><g mask="url(#hm${sid})">`;
   const hairLive = (m) => animate ? liveHair(m, hair.id, cx, cy, headRx, headRy, ((seed??0)*5813+index*197+29)>>>0) : m;
   const headEdge = headEdgeFn(headPath, cx, cy);
-  svg+=lagWrap(hairLive(hairMarkup(hair.id, cx, cy, headRx, headRy, ink, mulberry32((seed??0)*100003+index+7), headEdge)), 1.2);
-  if(faceInk!==ink) svg+=`<g clip-path="url(#hw${sid})">`+lagWrap(hairLive(hairMarkup(hair.id, cx, cy, headRx, headRy, faceInk, mulberry32((seed??0)*100003+index+7), headEdge)), 1.2)+'</g>';
+  const hairGain = /^horns/.test(hair.id) ? 0 : 1.2; // horns are rigid (part of the skull); soft hair trails the head
+  svg+=lagWrap(hairLive(hairMarkup(hair.id, cx, cy, headRx, headRy, ink, mulberry32((seed??0)*100003+index+7), headEdge)), hairGain);
+  if(faceInk!==ink) svg+=`<g clip-path="url(#hw${sid})">`+lagWrap(hairLive(hairMarkup(hair.id, cx, cy, headRx, headRy, faceInk, mulberry32((seed??0)*100003+index+7), headEdge)), hairGain)+'</g>';
   svg+='</g>';
   const rngN=mulberry32((seed??0)*100003+index+9);
   const noseType=Math.floor(rngN()*3);
