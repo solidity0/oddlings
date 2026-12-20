@@ -1799,7 +1799,7 @@ function renderFromTraits(picks, index, seed, opts) {
     for (let i = 0; i < 70; i++) { const x = cx + (gc()-0.5)*headRx*2.2, y = cy + (gc()-0.5)*headRy*2.2, r = 0.4 + gc()*gc()*1.6; d += `M${(x-r).toFixed(1)} ${y.toFixed(1)}a${r.toFixed(1)} ${r.toFixed(1)} 0 1 0 ${(2*r).toFixed(1)} 0a${r.toFixed(1)} ${r.toFixed(1)} 0 1 0 ${(-2*r).toFixed(1)} 0z`; }
     let sp = ''; for (let i = 0; i < 4; i++) sp += sparkMark(cx + (gc()-0.5)*headRx*1.5, cy - headRy*0.2 + (gc()-0.5)*headRy*1.4, 2.5 + gc()*3, i % 2 ? spot : '#f1ebdf', 'none', gc());
     svg += `<g clip-path="url(#hw${sid})"><rect x="${cx-headRx*1.3}" y="${cy-headRy*1.3}" width="${headRx*2.6}" height="${headRy*2.6}" fill="#0b0a1c" opacity="0.94"/>`
-         + `<ellipse cx="${(cx+headRx*0.3).toFixed(1)}" cy="${(cy+headRy*0.35).toFixed(1)}" rx="${(headRx*0.8).toFixed(1)}" ry="${(headRy*0.5).toFixed(1)}" fill="${spot}" opacity="0.2"/>`
+         // (no tinted nebula oval: it read as a coloured stain on the lower face)
          + `<path d="${d}" fill="#f1ebdf" opacity="0.8"/>${sp}</g>`;
   }
   svg+=`<path d="${headPath}" fill="none" stroke="${ink}" stroke-width="${sw}" stroke-linejoin="round"/>`;
