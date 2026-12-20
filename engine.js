@@ -794,6 +794,13 @@ function bgPattern(pattern, bg, rng, ink) {
 // ---------- hair markup ----------
 // distance from (cx,cy) to the drawn head outline along angle a (ray cast against the outline's points), so hair
 // can grow from the real edge of irregular heads (skulls, pears...) instead of an ideal oval it may not touch
+// highest point of a closed outline (sampled points) above x; Infinity if no edge crosses x
+function headTopAt(P, x) {
+  let y = Infinity;
+  for (let i = 0; i < P.length; i++) { const [x1, y1] = P[i], [x2, y2] = P[(i + 1) % P.length];
+    if ((x1 - x) * (x2 - x) <= 0 && x1 !== x2) y = Math.min(y, y1 + (y2 - y1) * (x - x1) / (x2 - x1)); }
+  return y;
+}
 function headEdgeFn(d, cx, cy) {
   const n = (d.match(/-?\d*\.?\d+/g) || []).map(Number), P = [];
   for (let i = 0; i + 1 < n.length; i += 2) P.push([n[i], n[i + 1]]);
@@ -1614,11 +1621,11 @@ function renderFromTraits(picks, index, seed, opts) {
   // The smooth head outline bulges past its corner points (square/angular heads reach well
   // below cy+headRy), which left those heads sitting straight on the shoulders with no neck.
   // Measure the real bottom of the drawn head and hang the neck/body/clothing from that.
-  let headBottom=-Infinity, headTop=Infinity;
+  let headBottom=-Infinity, headTop=Infinity; const headPoly=[];
   { const segs=headPath.match(/[MC][^MCZ]*/g)||[]; let px=0,py=0;
     for(const sg of segs){ const n=sg.slice(1).split(/[ ,]+/).filter(Boolean).map(Number);
-      if(sg[0]==='M'){px=n[0];py=n[1];headBottom=Math.max(headBottom,py);headTop=Math.min(headTop,py);continue;}
-      for(let t=0;t<=1;t+=0.05){const u=1-t,yy=u*u*u*py+3*u*u*t*n[1]+3*u*t*t*n[3]+t*t*t*n[5];headBottom=Math.max(headBottom,yy);headTop=Math.min(headTop,yy);}
+      if(sg[0]==='M'){px=n[0];py=n[1];headBottom=Math.max(headBottom,py);headTop=Math.min(headTop,py);headPoly.push([px,py]);continue;}
+      for(let t=0;t<=1;t+=0.05){const u=1-t,yy=u*u*u*py+3*u*u*t*n[1]+3*u*t*t*n[3]+t*t*t*n[5];headBottom=Math.max(headBottom,yy);headTop=Math.min(headTop,yy);headPoly.push([u*u*u*px+3*u*u*t*n[0]+3*u*t*t*n[2]+t*t*t*n[4],yy]);}
       px=n[4];py=n[5]; } }
   // v3 polish traits (older metadata has none of these: they fall back to the original look)
   const featureId = picks.feature ? picks.feature.id : 'none';
@@ -1785,7 +1792,8 @@ function renderFromTraits(picks, index, seed, opts) {
     const ar = mulberry32((seed??0)*100003+index+613), antAt = svg.length;
     const stalks = [-headRx*0.34, headRx*0.34];
     for (const off of stalks) {
-      const bx = cx + off, by = headTop + 12, lean = off * 0.5 + rj(ar, 8), tx = bx + lean, ty = headTop - 46 - ar()*14;
+      // root each stalk just inside the real head outline at its x (pointed or slanted heads sit lower there than headTop)
+      const bx = cx + off, edgeY = headTopAt(headPoly, bx), by = Math.max(headTop + 12, isFinite(edgeY) ? edgeY + 9 : headTop + 12), lean = off * 0.5 + rj(ar, 8), tx = bx + lean, ty = headTop - 46 - ar()*14;
       const stalk = `M${bx.toFixed(1)},${by.toFixed(1)} Q${(bx + lean*0.2 + rj(ar, 8)).toFixed(1)},${((by+ty)/2).toFixed(1)} ${tx.toFixed(1)},${ty.toFixed(1)}`;
       const one = `<path d="${stalk}" stroke="${ink}" stroke-width="${(sw*1.1).toFixed(1)}" fill="none" stroke-linecap="round"/>`
         + `<circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="11" fill="${spot}" opacity="0.28"/>` + sparkMark(tx, ty, 9, spot, ink, ar() * 3);
