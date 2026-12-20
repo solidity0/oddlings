@@ -886,6 +886,7 @@ function hairMarkup(style,cx,cy,headRx,headRy,ink,rng,edge) {
       for(let s=0;s<5;s++){
         px+=Math.cos(a)*len*0.2+(rng()-0.5)*18;
         py+=Math.sin(a)*len*0.2-8+(rng()-0.5)*10;
+        py=Math.max(py,28); // never past the top of the canvas (the frame can't rise above it)
         d+=` L${px.toFixed(1)},${py.toFixed(1)}`;
       }
       out+=`<path d="${d}" stroke="${ink}" stroke-width="${(3-i*0.3).toFixed(1)}" fill="none" stroke-linecap="round"/>`;
@@ -893,7 +894,7 @@ function hairMarkup(style,cx,cy,headRx,headRy,ink,rng,edge) {
       for(let s=0;s<3;s++){
         const t=0.3+s*0.25;
         const sx2=bx+Math.cos(a)*len*t+(rng()-0.5)*8;
-        const sy2=by+Math.sin(a)*len*t-s*8+(rng()-0.5)*6;
+        const sy2=Math.max(32, by+Math.sin(a)*len*t-s*8+(rng()-0.5)*6);
         out+=`<circle cx="${sx2.toFixed(1)}" cy="${sy2.toFixed(1)}" r="${(2+rng()*1.5).toFixed(1)}" fill="none" stroke="${ink}" stroke-width="0.8"/>`;
       }
     }
@@ -1638,7 +1639,7 @@ function renderFromTraits(picks, index, seed, opts) {
   let VB = Math.min(440, 366 + Math.max(0, headRy - 90) * 1.6 + Math.max(0, headRx - 72) * 1.2 + (tallHair ? 34 : 0));
   // frame from the real head and shoulders: always show the hair above the head and a good stretch of body below
   // the shoulders (big heads used to push the shoulders to the bottom edge, leaving almost no body)
-  const topNeed = cy - headRy - (tallHair ? 66 : 30), shoulderY = cy + bodyRy + 22, botNeed = shoulderY + 130;
+  const topNeed = cy - headRy - (hair.id === 'tentacles' ? 150 : tallHair ? 66 : 30) /* tentacles reach ~140 above the head */, shoulderY = cy + bodyRy + 22, botNeed = shoulderY + 130;
   VB = Math.min(H, Math.max(VB, botNeed - topNeed, (bodyRy * 2) / 0.45));   // head never fills more than ~45% of the frame
   let VB_Y = Math.max(0, (cy - 30) - VB / 2);
   if (VB_Y + VB < botNeed) VB_Y = botNeed - VB;            // slide down so the body shows...
