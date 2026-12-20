@@ -795,6 +795,13 @@ function bgPattern(pattern, bg, rng, ink) {
 // distance from (cx,cy) to the drawn head outline along angle a (ray cast against the outline's points), so hair
 // can grow from the real edge of irregular heads (skulls, pears...) instead of an ideal oval it may not touch
 // highest point of a closed outline (sampled points) above x; Infinity if no edge crosses x
+// lowest point of a closed outline below x; -Infinity if no edge crosses x
+function headBottomAt(P, x) {
+  let y = -Infinity;
+  for (let i = 0; i < P.length; i++) { const [x1, y1] = P[i], [x2, y2] = P[(i + 1) % P.length];
+    if ((x1 - x) * (x2 - x) <= 0 && x1 !== x2) y = Math.max(y, y1 + (y2 - y1) * (x - x1) / (x2 - x1)); }
+  return y;
+}
 function headTopAt(P, x) {
   let y = Infinity;
   for (let i = 0; i < P.length; i++) { const [x1, y1] = P[i], [x2, y2] = P[(i + 1) % P.length];
@@ -915,7 +922,8 @@ function hairMarkup(style,cx,cy,headRx,headRy,ink,rng,edge) {
 }
 
 // ---------- clothing markup ----------
-function clothingMarkup(style,cx,cy,headRy,ink,eyeHex,rng,bgHex) {
+function clothingMarkup(style,cx,cy,headRy,ink,eyeHex,rng,bgHex,lift) {
+  lift = lift || 0;
   // A "_classic" suffix selects the original pre-rework straight-line
   // primitives instead of the smoothed organic ones; the underlying shape
   // logic per style is identical either way.
@@ -928,12 +936,12 @@ function clothingMarkup(style,cx,cy,headRy,ink,eyeHex,rng,bgHex) {
   const bw=140, bh=110, bx=cx-bw/2, by=neckY+30;
   let out='';
   if(baseStyle==='none') {
-    out+=`<path d="${rl(cx-14,neckY,cx-14,neckY+28,rng,1)}" stroke="${ink}" stroke-width="2" fill="none"/>`;
-    out+=`<path d="${rl(cx+14,neckY,cx+14,neckY+28,rng,1)}" stroke="${ink}" stroke-width="2" fill="none"/>`;
+    out+=`<path d="${rl(cx-14,neckY-lift,cx-14,neckY+28,rng,1)}" stroke="${ink}" stroke-width="2" fill="none"/>`;
+    out+=`<path d="${rl(cx+14,neckY-lift,cx+14,neckY+28,rng,1)}" stroke="${ink}" stroke-width="2" fill="none"/>`;
     return out;
   }
   // neck always
-  out+=`<path d="${rr(cx-14,neckY,28,32,rng,1)}" fill="none" stroke="${ink}" stroke-width="2"/>`;
+  out+=`<path d="${rr(cx-14,neckY-lift,28,32+lift,rng,1)}" fill="none" stroke="${ink}" stroke-width="2"/>`;
   if(baseStyle==='tshirt'){
     out+=`<path d="${rp([[bx-20,by],[bx+bw+20,by],[bx+bw,by+bh],[bx,by+bh]],rng,2)}" fill="none" stroke="${ink}" stroke-width="2"/>`;
     // sleeves
@@ -1627,6 +1635,11 @@ function renderFromTraits(picks, index, seed, opts) {
       if(sg[0]==='M'){px=n[0];py=n[1];headBottom=Math.max(headBottom,py);headTop=Math.min(headTop,py);headPoly.push([px,py]);continue;}
       for(let t=0;t<=1;t+=0.05){const u=1-t,yy=u*u*u*py+3*u*u*t*n[1]+3*u*t*t*n[3]+t*t*t*n[5];headBottom=Math.max(headBottom,yy);headTop=Math.min(headTop,yy);headPoly.push([u*u*u*px+3*u*u*t*n[0]+3*u*t*t*n[2]+t*t*t*n[4],yy]);}
       px=n[4];py=n[5]; } }
+  // pointed or slanted head bottoms: the head is narrower than the neck at its lowest point, so the neck's top
+  // corners hung in the air. Raise the neck top to where the head is neck-wide (the head is drawn over it).
+  const neckLiftFor = (half, top) => { const l = headBottomAt(headPoly, cx - half), r = headBottomAt(headPoly, cx + half);
+    if (!isFinite(l) || !isFinite(r)) return 0; const lift = Math.round(top - (Math.min(l, r) - 6)); return lift > 6 ? lift : 0; };
+  let neckLift = 0;
   // v3 polish traits (older metadata has none of these: they fall back to the original look)
   const featureId = picks.feature ? picks.feature.id : 'none';
   const auraId = picks.aura ? picks.aura.id : 'none';
@@ -1737,10 +1750,11 @@ function renderFromTraits(picks, index, seed, opts) {
   { const skin = lightBg ? (toneSkin || '#FBF7EF') : '#151515', shade = lightBg ? (toneShade || '#2b241d') : '#000';
     const neckY = cy + bodyRy - 4, sy = neckY + 26, { Wb, r, sl = 0 } = buildDims(picks.build ? picks.build.id : 'soft', headRx), bot = H + 40; // shoulders per 'build' trait
     const nw = Math.max(12, headRx * 0.2);
-    const f = (v) => v.toFixed(1), ti = Wb * 0.32;  // sloped builds: flat only across the collar, then down to the shoulder
+    const f = (v) => v.toFixed(1), ti = Wb * 0.32;
+    neckLift = neckLiftFor(Math.max(16, nw + 3), neckY);  // sloped builds: flat only across the collar, then down to the shoulder
     const bust = !sl ? `M${(cx-Wb).toFixed(1)},${bot} L${(cx-Wb).toFixed(1)},${(sy+r).toFixed(1)} Q${(cx-Wb).toFixed(1)},${sy} ${(cx-Wb+r).toFixed(1)},${sy} L${(cx+Wb-r).toFixed(1)},${sy} Q${(cx+Wb).toFixed(1)},${sy} ${(cx+Wb).toFixed(1)},${(sy+r).toFixed(1)} L${(cx+Wb).toFixed(1)},${bot} Z`
       : `M${f(cx-Wb)},${bot} L${f(cx-Wb)},${f(sy+sl+r)} Q${f(cx-Wb)},${f(sy+sl)} ${f(cx-Wb+r)},${f(sy+sl*0.75)} Q${f(cx-ti-6)},${f(sy+2)} ${f(cx-ti)},${f(sy)} L${f(cx+ti)},${f(sy)} Q${f(cx+ti+6)},${f(sy+2)} ${f(cx+Wb-r)},${f(sy+sl*0.75)} Q${f(cx+Wb)},${f(sy+sl)} ${f(cx+Wb)},${f(sy+sl+r)} L${f(cx+Wb)},${bot} Z`;
-    const neck = `M${(cx-nw).toFixed(1)},${(neckY-8).toFixed(1)} L${(cx+nw).toFixed(1)},${(neckY-8).toFixed(1)} L${(cx+nw+3).toFixed(1)},${(sy+6).toFixed(1)} L${(cx-nw-3).toFixed(1)},${(sy+6).toFixed(1)} Z`;
+    const neck = `M${(cx-nw).toFixed(1)},${(neckY-8-neckLift).toFixed(1)} L${(cx+nw).toFixed(1)},${(neckY-8-neckLift).toFixed(1)} L${(cx+nw+3).toFixed(1)},${(sy+6).toFixed(1)} L${(cx-nw-3).toFixed(1)},${(sy+6).toFixed(1)} Z`;
     const sc = lightBg ? (toneShade || '#3b2f22') : accent, dx = lightBg ? 7 : 0, dy = lightBg ? 9 : 0;
     for (const [w,o] of (lightBg ? [[0,0.12]] : [[6,0.18]])) svg+=`<path d="${bust}" fill="${sc}" stroke="${sc}" stroke-width="${w}" stroke-linejoin="round" opacity="${o}" transform="translate(${dx} ${dy})"/>`;
     svg+=`<path d="${bust}" fill="none" stroke="${accent}" stroke-width="${(sw*3.2).toFixed(1)}" stroke-linejoin="round" opacity="0.75" transform="translate(-3.5 -2.5)"/>`;
@@ -1752,7 +1766,7 @@ function renderFromTraits(picks, index, seed, opts) {
     svg+=`<clipPath id="bw${sid}"><path d="${bust}"/><path d="${neck}"/></clipPath><g clip-path="url(#bw${sid})">`
        + `<ellipse cx="${(cx+Wb*0.75).toFixed(1)}" cy="${(sy+90).toFixed(1)}" rx="${(Wb*1.0).toFixed(1)}" ry="130" fill="${shade}" opacity="${lightBg?shadeOp(0.16):0.45}"/>`
        + `<ellipse cx="${(cx-Wb*0.45).toFixed(1)}" cy="${(sy+22).toFixed(1)}" rx="${(Wb*0.55).toFixed(1)}" ry="34" fill="#ffffff" opacity="${lightBg?0.4:0.06}"/>`
-       + `<rect x="${(cx-nw-4).toFixed(1)}" y="${(neckY-8).toFixed(1)}" width="${(nw*2+8).toFixed(1)}" height="${(sy-neckY+14).toFixed(1)}" fill="${shade}" opacity="${lightBg?0.12:0.3}"/></g>`;
+       + `<rect x="${(cx-nw-4).toFixed(1)}" y="${(neckY-8-neckLift).toFixed(1)}" width="${(nw*2+8).toFixed(1)}" height="${(sy-neckY+14+neckLift).toFixed(1)}" fill="${shade}" opacity="${lightBg?0.12:0.3}"/></g>`;
     svg+=`<path d="${roughPath(!sl ? [[cx-Wb,bot],[cx-Wb,sy+r],[cx-Wb+r*0.3,sy+r*0.3],[cx-Wb+r,sy],[cx+Wb-r,sy],[cx+Wb-r*0.3,sy+r*0.3],[cx+Wb,sy+r],[cx+Wb,bot]] : [[cx-Wb,bot],[cx-Wb,sy+sl+r],[cx-Wb+r*0.3,sy+sl+r*0.25],[cx-Wb+r,sy+sl*0.75],[cx-ti,sy],[cx+ti,sy],[cx+Wb-r,sy+sl*0.75],[cx+Wb-r*0.3,sy+sl+r*0.25],[cx+Wb,sy+sl+r],[cx+Wb,bot]],mulberry32((seed??0)*100003+index+55),jit*0.6)}" fill="none" stroke="${ink}" stroke-width="${sw}" stroke-linejoin="round" opacity="0.9"/>`;
   }
   // loose ink hatching on the body's shadow side (every outfit), so clothed bodies aren't flat blanks
@@ -1761,7 +1775,7 @@ function renderFromTraits(picks, index, seed, opts) {
     svg += `<path d="${hd}" stroke="${ink}" stroke-width="1" fill="none" opacity="0.28" clip-path="url(#cl${sid})"/>`; }
   // clothing linework was drawn for the old, wider shoulders: narrow it by the same ratio so it stays on the body
   { const k = buildDims(picks.build ? picks.build.id : 'soft', headRx).Wb / Math.max(88, headRx * 1.38);
-    svg+=`<g clip-path="url(#cl${sid})"><g transform="translate(${cx} 0) scale(${k.toFixed(3)} 1) translate(${-cx} 0)">`+clothingMarkup(clothing.id, cx, cy, bodyRy, ink, eyeColor.hex, mulberry32((seed??0)*100003+index+5), background.bg)+'</g></g>'; }
+    svg+=`<g clip-path="url(#cl${sid})"><g transform="translate(${cx} 0) scale(${k.toFixed(3)} 1) translate(${-cx} 0)">`+clothingMarkup(clothing.id, cx, cy, bodyRy, ink, eyeColor.hex, mulberry32((seed??0)*100003+index+5), background.bg, neckLift)+'</g></g>'; }
   if (/^scarf/.test(clothing.id)) {
     const neckY = cy + bodyRy - 4, sy = neckY + 26, Wb = buildDims(picks.build ? picks.build.id : 'soft', headRx).Wb, nw = Math.max(12, headRx * 0.2);
     const wrap = picks.scarfStyle && picks.scarfStyle.id === 'long_wrap';
