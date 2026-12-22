@@ -834,11 +834,10 @@ function headTopAt(P, x) {
     if ((x1 - x) * (x2 - x) <= 0 && x1 !== x2) y = Math.min(y, y1 + (y2 - y1) * (x - x1) / (x2 - x1)); }
   return y;
 }
-function headEdgeFn(d, cx, cy) {
-  const n = (d.match(/-?\d*\.?\d+/g) || []).map(Number), P = [];
-  for (let i = 0; i + 1 < n.length; i += 2) P.push([n[i], n[i + 1]]);
+// P: points along the drawn outline (not its curve handles, which sit outside it and left square heads' spikes floating)
+function headEdgeFn(P, cx, cy) {
   if (P.length < 3) return null;
-  return (a) => {
+  const edge = (a) => {
     const dx = Math.cos(a), dy = Math.sin(a); let best = 0;
     for (let i = 0; i < P.length; i++) {
       const [x1, y1] = P[i], [x2, y2] = P[(i + 1) % P.length], ex = x2 - x1, ey = y2 - y1, den = dx * ey - dy * ex;
@@ -848,9 +847,20 @@ function headEdgeFn(d, cx, cy) {
     }
     return best || null;
   };
+  edge.top = (x) => headTopAt(P, x);
+  // where the outline crosses height y on one side (-1 left, 1 right)
+  edge.side = (y, side) => { let best = null;
+    for (let i = 0; i < P.length; i++) { const [x1, y1] = P[i], [x2, y2] = P[(i + 1) % P.length];
+      if ((y1 - y) * (y2 - y) > 0 || y1 === y2) continue;
+      const x = x1 + (x2 - x1) * (y - y1) / (y2 - y1); if ((x - cx) * side > 0 && (best === null || (x - best) * side > 0)) best = x; }
+    return best; };
+  return edge;
 }
-function hairMarkup(style,cx,cy,headRx,headRy,ink,rng,edge) {
+function hairMarkup(style,cx,cy,headRx,headRy,ink,rng,edge,ears) {
   let out='';
+  const sideX = (y, side, inset) => { const x = edge && edge.side(y, side); return (x == null ? cx + side * headRx : x) - side * inset; };
+  // with pointy ears on, nothing grows out of the stretch of head the ears cover
+  const onEar = (y) => !!ears && y > cy - 62 && y < cy + 22;
   const rootAt = (a, k, inset) => { const r = edge && edge(a); return r ? [cx + Math.cos(a) * (r - inset), cy + Math.sin(a) * (r - inset)] : [cx + Math.cos(a) * headRx * k, cy + Math.sin(a) * headRy * k]; };
   if(style==='spiky'){
     const count=5+Math.floor(rng()*4);
@@ -861,19 +871,20 @@ function hairMarkup(style,cx,cy,headRx,headRy,ink,rng,edge) {
       const tx=bx+Math.cos(a)*len+(rng()-0.5)*8, ty=by+Math.sin(a)*len-(rng()-0.5)*6;
       const lx=bx+Math.cos(a-0.18)*(len*0.5), ly=by+Math.sin(a-0.18)*(len*0.5);
       const rx2=bx+Math.cos(a+0.18)*(len*0.5), ry2=by+Math.sin(a+0.18)*(len*0.5);
+      if (onEar(ly)) continue;
       out+=`<path d="M${lx.toFixed(1)},${ly.toFixed(1)} L${tx.toFixed(1)},${ty.toFixed(1)} L${rx2.toFixed(1)},${ry2.toFixed(1)}" fill="${ink}" stroke="${ink}" stroke-width="0.8" stroke-linejoin="round"/>`;
     }
   } else if(style==='short_messy'){
     for(let i=0;i<16;i++){
       const a=-Math.PI+(i/15)*Math.PI;
       const e=edge&&edge(a), r1=e?e-2:headRx*0.9, r2=r1+12+rng()*12;
-      out+=`<path d="${roughLine(cx+Math.cos(a)*r1,cy+Math.sin(a)*r1,cx+Math.cos(a)*r2,cy+Math.sin(a)*r2-4,rng,3)}" stroke="${ink}" stroke-width="${(0.9+rng()*0.8).toFixed(1)}" fill="none"/>`;
+      const one=`<path d="${roughLine(cx+Math.cos(a)*r1,cy+Math.sin(a)*r1,cx+Math.cos(a)*r2,cy+Math.sin(a)*r2-4,rng,3)}" stroke="${ink}" stroke-width="${(0.9+rng()*0.8).toFixed(1)}" fill="none"/>`;
+      if (!onEar(cy+Math.sin(a)*r1)) out+=one;
     }
   } else if(style==='long_wild'){
     [[-1,1],[1,1]].forEach(([side])=>{
-      const rx2=cx+side*(headRx-4);
       for(let i=0;i<4;i++){
-        const startY=cy-headRy*0.4+i*20;
+        const startY=cy-headRy*0.4+i*20, rx2=sideX(startY,side,3);   // each strand leaves the real edge of the head
         const endX=rx2+side*(30+rng()*30), endY=startY+80+rng()*60;
         out+=`<path d="M${rx2.toFixed(1)},${startY.toFixed(1)} Q${(rx2+side*(20+rng()*20)).toFixed(1)},${(startY+40+rng()*20).toFixed(1)} ${endX.toFixed(1)},${endY.toFixed(1)}" stroke="${ink}" stroke-width="${(1+rng()*0.8).toFixed(1)}" fill="none"/>`;
       }
@@ -881,8 +892,8 @@ function hairMarkup(style,cx,cy,headRx,headRy,ink,rng,edge) {
     // top mass
     for(let i=0;i<10;i++){
       const a=-Math.PI+(i/9)*Math.PI;
-      const r=headRx+8+rng()*16;
-      out+=`<path d="${roughLine(cx+Math.cos(a)*(headRx-4),cy+Math.sin(a)*(headRy-4),cx+Math.cos(a)*r,cy+Math.sin(a)*r-8,rng,4)}" stroke="${ink}" stroke-width="1.2" fill="none"/>`;
+      const [x1,y1]=rootAt(a,0.95,3), [x2,y2]=rootAt(a,1.15,-(10+rng()*14));   // from the edge outward (they used to lie on the forehead)
+      if (!onEar(y1)) out+=`<path d="${roughLine(x1,y1,x2,y2-3,rng,3)}" stroke="${ink}" stroke-width="1.2" fill="none"/>`;
     }
   } else if(style==='dreads'){
     // relaxed dreads: heavy rope locs drawn BEHIND the head (the head's fill hides their roots, so they grow from
@@ -917,39 +928,46 @@ function hairMarkup(style,cx,cy,headRx,headRy,ink,rng,edge) {
     for(let i=0;i<22;i++){
       const a=-Math.PI+(i/21)*Math.PI;
       const r=headRx*(0.85+rng()*0.5);
-      out+=`<path d="${roughLine(cx+Math.cos(a)*headRx*0.75,cy+Math.sin(a)*headRy*0.75,cx+Math.cos(a)*r,cy+Math.sin(a)*r-6,rng,3)}" stroke="${ink}" stroke-width="${(0.8+rng()*1).toFixed(1)}" fill="none"/>`;
+      // a full hairline over the forehead, but level with the eyes the strands start at the edge, clear of them
+      const [bx,by]=Math.sin(a)<-0.5?[cx+Math.cos(a)*headRx*0.75,cy+Math.sin(a)*headRy*0.75]:rootAt(a,0.92,7);
+      const e=edge&&edge(a), out1=e?e+4+(r/headRx-0.85)*28:r;
+      out+=`<path d="${roughLine(bx,by,Math.sin(a)<-0.5?cx+Math.cos(a)*r:cx+Math.cos(a)*out1,Math.sin(a)<-0.5?cy+Math.sin(a)*r-6:cy+Math.sin(a)*out1-3,rng,3)}" stroke="${ink}" stroke-width="${(0.8+rng()*1).toFixed(1)}" fill="none"/>`;
     }
   } else if(style==='bandana'){
-    out+=`<path d="M${(cx-headRx-2).toFixed(0)},${(cy-headRy*0.3).toFixed(0)} Q${cx},${(cy-headRy*1.2).toFixed(0)} ${(cx+headRx+2).toFixed(0)},${(cy-headRy*0.3).toFixed(0)}" stroke="${ink}" stroke-width="8" fill="none" stroke-linecap="round"/>`;
+    // tied round the real head: both ends reach the outline at that height, whatever the head shape
+    const y0=cy-headRy*0.3, xl=sideX(y0,-1,-1), xr=sideX(y0,1,-1);
+    out+=`<path d="M${xl.toFixed(1)},${y0.toFixed(1)} Q${cx},${(cy-headRy*1.2).toFixed(1)} ${xr.toFixed(1)},${y0.toFixed(1)}" stroke="${ink}" stroke-width="8" fill="none" stroke-linecap="round"/>`;
     // knot
-    out+=`<path d="${roughEllipse(cx+headRx+6,cy-headRy*0.3,8,6,rng,10,1)}" fill="${ink}"/>`;
+    out+=`<path d="${roughEllipse(xr+5,y0,8,6,rng,10,1)}" fill="${ink}"/>`;
   } else if(style==='horns' || style==='horns_red'){
     const hornColor = style==='horns_red' ? '#e63e3e' : ink;
     [[-1,1],[1,1]].forEach(([side])=>{
-      const bx=cx+side*headRx*0.5, by=cy-headRy*0.7;
-      out+=`<path d="M${(bx-6*side+(rng()-0.5)*2).toFixed(1)},${by.toFixed(1)} L${(bx+side*(14+rng()*8)).toFixed(1)},${(by-30-rng()*20).toFixed(1)} L${(bx+10*side+(rng()-0.5)*2).toFixed(1)},${by.toFixed(1)}" fill="${hornColor}" stroke="${hornColor}" stroke-width="1"/>`;
+      // planted on the crown: both corners of the base sit just inside the real outline, so a flat-topped head
+      // carries them on top instead of on its forehead
+      const bx=cx+side*headRx*0.5, at=(x)=>{ const y=edge&&edge.top(x); return (y&&isFinite(y)?y:cy-headRy*0.8)+7; };
+      const x1=bx-6*side+(rng()-0.5)*2, tx=bx+side*(14+rng()*8), h=30+rng()*20, x2=bx+10*side+(rng()-0.5)*2, y1=at(x1), y2=at(x2);
+      out+=`<path d="M${x1.toFixed(1)},${y1.toFixed(1)} L${tx.toFixed(1)},${((y1+y2)/2-h).toFixed(1)} L${x2.toFixed(1)},${y2.toFixed(1)}" fill="${hornColor}" stroke="${hornColor}" stroke-width="1"/>`;
     });
   } else if(style==='tentacles'){
     const count=5+Math.floor(rng()*4);
     for(let i=0;i<count;i++){
-      const a=-Math.PI+(i/(count-1))*Math.PI*1.1;
-      const len=40+rng()*50;
-      const bx=cx+Math.cos(a)*headRx*0.8, by=cy+Math.sin(a)*headRy*0.8;
+      const a=ears?-Math.PI*0.78+(i/(count-1))*Math.PI*0.56:-Math.PI+(i/(count-1))*Math.PI*1.1;   // with ears: all from the crown
+      const len=34+rng()*44;
+      const [bx,by]=rootAt(a,0.95,5);   // from the edge of the head, never from inside the face
       let d=`M${bx.toFixed(1)},${by.toFixed(1)}`;
-      let px=bx,py=by;
+      let px=bx,py=by; const pts=[[bx,by]];
       for(let s=0;s<5;s++){
-        px+=Math.cos(a)*len*0.2+(rng()-0.5)*18;
+        px+=Math.cos(a)*len*0.2+(rng()-0.5)*18*(s?1:0.3);
         py+=Math.sin(a)*len*0.2-8+(rng()-0.5)*10;
         py=Math.max(py,28); // never past the top of the canvas (the frame can't rise above it)
-        d+=` L${px.toFixed(1)},${py.toFixed(1)}`;
+        d+=` L${px.toFixed(1)},${py.toFixed(1)}`; pts.push([px,py]);
       }
       out+=`<path d="${d}" stroke="${ink}" stroke-width="${(3-i*0.3).toFixed(1)}" fill="none" stroke-linecap="round"/>`;
-      // suckers
+      // suckers sit along the tentacle itself, touching it
       for(let s=0;s<3;s++){
-        const t=0.3+s*0.25;
-        const sx2=bx+Math.cos(a)*len*t+(rng()-0.5)*8;
-        const sy2=Math.max(32, by+Math.sin(a)*len*t-s*8+(rng()-0.5)*6);
-        out+=`<circle cx="${sx2.toFixed(1)}" cy="${sy2.toFixed(1)}" r="${(2+rng()*1.5).toFixed(1)}" fill="none" stroke="${ink}" stroke-width="0.8"/>`;
+        const [ax,ay]=pts[s+2], [ox,oy]=pts[s+1], L=Math.hypot(ax-ox,ay-oy)||1, r=2+rng()*1.5, sd=a<-Math.PI/2?-1:1;
+        const mx=(ax+ox)/2-(ay-oy)/L*(r+1)*sd, my=(ay+oy)/2+(ax-ox)/L*(r+1)*sd;
+        out+=`<circle cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="${r.toFixed(1)}" fill="none" stroke="${ink}" stroke-width="0.8"/>`;
       }
     }
   }
@@ -971,12 +989,10 @@ function clothingMarkup(style,cx,cy,headRy,ink,eyeHex,rng,bgHex,lift) {
   const bw=140, bh=110, bx=cx-bw/2, by=neckY+30;
   let out='';
   if(baseStyle==='none') {
-    out+=`<path d="${rl(cx-14,neckY-lift,cx-14,neckY+28,rng,1)}" stroke="${ink}" stroke-width="2" fill="none"/>`;
-    out+=`<path d="${rl(cx+14,neckY-lift,cx+14,neckY+28,rng,1)}" stroke="${ink}" stroke-width="2" fill="none"/>`;
     return out;
   }
-  // neck always
-  out+=`<path d="${rr(cx-14,neckY-lift,28,32+lift,rng,1)}" fill="none" stroke="${ink}" stroke-width="2"/>`;
+  // the neck itself is drawn with the body (its real width); this only keeps the outfit's random draws in step
+  rr(cx-14,neckY-lift,28,32+lift,rng,1);
   if(baseStyle==='tshirt'){
     out+=`<path d="${rp([[bx-20,by],[bx+bw+20,by],[bx+bw,by+bh],[bx,by+bh]],rng,2)}" fill="none" stroke="${ink}" stroke-width="2"/>`;
     // sleeves
@@ -1022,12 +1038,12 @@ function clothingMarkup(style,cx,cy,headRy,ink,eyeHex,rng,bgHex,lift) {
     const eyeLuma = hexLuma(eyeHex);
     const chainColor = Math.abs(bgLuma - eyeLuma) < 60 ? ink : eyeHex;
     out+=`<path d="${rr(bx+10,by,bw-20,bh,rng,2)}" fill="none" stroke="${ink}" stroke-width="2"/>`;
+    // three chains hanging from the neck, each a little longer, with the links strung along the curve
     for(let i=0;i<3;i++){
-      const cy2=neckY+20+i*14;
-      out+=`<path d="${rl(cx-40,cy2,cx+40,cy2+(rng()-0.5)*4,rng,2)}" stroke="${chainColor}" stroke-width="2.5" fill="none" opacity="0.8"/>`;
-      for(let j=-3;j<=3;j++){
-        out+=`<circle cx="${(cx+j*13+(rng()-0.5)*2).toFixed(0)}" cy="${(cy2+(rng()-0.5)*2).toFixed(0)}" r="3" fill="none" stroke="${chainColor}" stroke-width="1.2"/>`;
-      }
+      const w=19+i*8, y0=neckY+25+i*2, drop=15+i*13, P=(t)=>[cx-w+2*w*t, y0+4*t*(1-t)*drop];
+      out+=`<path d="M${(cx-w).toFixed(1)},${y0} Q${cx},${y0+2*drop} ${(cx+w).toFixed(1)},${y0}" stroke="${chainColor}" stroke-width="2" fill="none" opacity="0.8"/>`;
+      const n=6+i*2;
+      for(let j=1;j<n;j++){ const [x,y]=P(j/n); out+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.8" fill="none" stroke="${chainColor}" stroke-width="1.2"/>`; }
     }
   } else if(baseStyle==='armor'){
     out+=`<path d="${rp([[bx-10,by],[bx+bw+10,by],[bx+bw+20,by+bh],[bx-20,by+bh]],rng,1.5)}" fill="none" stroke="${ink}" stroke-width="2.5"/>`;
@@ -1057,8 +1073,10 @@ function headLeftX(d,y,cx){
     if(x<cx&&(best===null||x<best)) best=x; }
   return best;
 }
-function accessoryMarkup(style,cx,cy,eyeL,eyeR,eyeY,eyeR2,ink,eyeHex,rng,headRy,hairId,isOneOfOne,bgHex,clothingId,headPath) {
+function accessoryMarkup(style,cx,cy,eyeL,eyeR,eyeY,eyeR2,ink,eyeHex,rng,headRy,hairId,isOneOfOne,bgHex,clothingId,headPath,low) {
   let out='';
+  const cheek=(side)=>{ const y=eyeY+Math.max(low||0,eyeR2+8)+17, e=Math.min(...[y-12,y,y+13].map((v)=>Math.abs((headXAt(headPath,v,cx,side)??(cx+side*60))-cx)));
+    return [cx+side*Math.max(e-14, e*0.7), y]; };
   // jewellery is metal, never the eye/accent colour that also rims the head and body:
   // gold, or silver when the accent itself is gold-ish (orange eyes)
   const silver = /^#f7|^#ff/i.test(eyeHex) && eyeHex.toLowerCase()!=='#ffffff';
@@ -1074,14 +1092,16 @@ function accessoryMarkup(style,cx,cy,eyeL,eyeR,eyeY,eyeR2,ink,eyeHex,rng,headRy,
       out+=`<path d="${roughEllipse(gx,gy,eyeR2+5,eyeR2+4,rng,14,1)}" fill="none" stroke="${ink}" stroke-width="2"/>`;
     });
     out+=`<path d="${roughLine(eyeL+eyeR2+5,eyeY,eyeR-eyeR2-5,eyeY,rng,1)}" stroke="${ink}" stroke-width="1.8" fill="none"/>`;
-    out+=`<path d="${roughLine(eyeL-eyeR2-5,eyeY,eyeL-eyeR2-20+(rng()-0.5)*4,eyeY+(rng()-0.5)*4,rng,1)}" stroke="${ink}" stroke-width="1.5" fill="none"/>`;
-    out+=`<path d="${roughLine(eyeR+eyeR2+5,eyeY,eyeR+eyeR2+20+(rng()-0.5)*4,eyeY+(rng()-0.5)*4,rng,1)}" stroke="${ink}" stroke-width="1.5" fill="none"/>`;
+    // the arms run to the side of the head and stop there
+    for (const [ex,sd] of [[eyeL,-1],[eyeR,1]]) { const x0=ex+sd*(eyeR2+5), x1=headXAt(headPath,eyeY-2,cx,sd)??(x0+sd*15);
+      if ((x1-x0)*sd>2) out+=`<path d="${roughLine(x0,eyeY,x1,eyeY-2,rng,1)}" stroke="${ink}" stroke-width="1.5" fill="none"/>`; }
   } else if(style==='scar'){
-    const sx=cx+(rng()-0.5)*40, sy=cy-10;
-    out+=`<path d="${roughLine(sx,sy-16,sx+(rng()-0.5)*6,sy+18,rng,2)}" stroke="${ink}" stroke-width="2" fill="none" opacity="0.85"/>`;
-    for(let i=0;i<5;i++){
-      const stitchy=sy-14+i*7+(rng()-0.5)*2;
-      out+=`<path d="${roughLine(sx-4,stitchy,sx+4,stitchy,rng,0.5)}" stroke="${ink}" stroke-width="0.8" fill="none"/>`;
+    // on one cheek: below the eye, beside the mouth, inside the face
+    const [sx,sy]=cheek(rng()<0.5?-1:1);
+    out+=`<path d="${roughLine(sx+2,sy-14,sx-2+(rng()-0.5)*4,sy+14,rng,1.5)}" stroke="${ink}" stroke-width="2" fill="none" opacity="0.85"/>`;
+    for(let i=0;i<4;i++){
+      const y=sy-9+i*6+(rng()-0.5)*1.5;
+      out+=`<path d="${roughLine(sx-4,y,sx+4,y,rng,0.5)}" stroke="${ink}" stroke-width="1" fill="none"/>`;
     }
   } else if(style==='earring'){
     // hung from the head outline as actually drawn: the hoop's inner side just touches the
@@ -1114,18 +1134,14 @@ function accessoryMarkup(style,cx,cy,eyeL,eyeR,eyeY,eyeR2,ink,eyeHex,rng,headRy,
     out+=`<path d="${roughEllipse(cx,cy+28,8,5,rng,10,0.8)}" fill="none" stroke="${metal}" stroke-width="2"/>`;
   } else if(style==='tattoo_face'){
     // abstract tribal mark — a small cluster of angular ink strokes, no symbols
-    const tx=cx+(rng()-0.5)*30, ty=cy+(rng()-0.5)*20;
-    const armCount=3+Math.floor(rng()*3);
+    // worn on one cheek, clear of the eye, nose and mouth
+    const [tx,ty]=cheek(rng()<0.5?-1:1);
+    const armCount=5+Math.floor(rng()*2);
     for(let i=0;i<armCount;i++){
-      const a=(Math.PI*2/armCount)*i+(rng()-0.5)*0.4;
-      const len=6+rng()*8;
-      out+=`<path d="${roughLine(tx,ty,tx+Math.cos(a)*len,ty+Math.sin(a)*len,rng,1)}" stroke="${ink}" stroke-width="1" fill="none" opacity="0.5"/>`;
+      const a=(Math.PI*2/armCount)*i-Math.PI/2+(rng()-0.5)*0.3, len=6+rng()*4;
+      out+=`<path d="${roughLine(tx,ty,tx+Math.cos(a)*len,ty+Math.sin(a)*len,rng,0.8)}" stroke="${ink}" stroke-width="1.5" fill="none" opacity="0.8"/>`;
     }
-    out+=`<circle cx="${tx.toFixed(0)}" cy="${ty.toFixed(0)}" r="1.5" fill="${ink}" opacity="0.5"/>`;
-    // additional marks
-    for(let i=0;i<3;i++){
-      out+=`<path d="${roughLine(cx+(rng()-0.5)*50,cy+(rng()-0.5)*40,cx+(rng()-0.5)*50,cy+(rng()-0.5)*40,rng,15)}" stroke="${ink}" stroke-width="0.7" fill="none" opacity="0.3"/>`;
-    }
+    out+=`<circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="2.2" fill="${ink}" opacity="0.8"/>`;
   } else if(style==='graffiti_tag'){
     // Text color: red is 1/1-exclusive (20% chance, only rollable when
     // isOneOfOne). Everyone else splits between chain color (bitcoin/eth,
@@ -1470,7 +1486,7 @@ function scarfWrapMarkup(cx, neckY, sy, nw, Wb, ink, rng, classic, col, live) {
   const sway = (tl, rootX, amp) => { if (!live) return tl.m + tl.fr; const r = mulberry32(((rootX * 977) ^ (neckY * 131)) >>> 0); return scarfSwing(tl.m + scarfSwing(tl.fr, tl.x1, tl.y1, 9, r), rootX, b - 6, amp, r); };
   out += sway(back, cx + side * W1 * 0.15, 4);
   const roll = (y, w, h) => `<path d="${rp([[cx - w, y - h * 0.4], [cx, y + h * 0.15], [cx + w, y - h * 0.4], [cx + w + 4, y + h * 0.35], [cx, y + h * 0.95], [cx - w - 4, y + h * 0.35]], rng, 1.2)}" fill="${fill}" fill-opacity="${col ? 0.96 : 0.88}" stroke="${ink}" stroke-width="2.2" stroke-linejoin="round"/>`;
-  out += roll(t + 12, W1 + 4, 16) + roll(b - 8, (W1 + W2) / 2, 18);
+  out += roll(t + 13, W1 + 4, 25) + roll(b - 8, (W1 + W2) / 2, 18);
   for (const y of [t + 14, b - 6]) out += `<path d="M${(cx - W1).toFixed(1)},${(y + 2).toFixed(1)} Q${cx},${(y + 11).toFixed(1)} ${(cx + W1).toFixed(1)},${(y + 2).toFixed(1)}" stroke="${stripe}" stroke-width="1.8" fill="none" opacity="0.6"/>`;
   out += sway(front, cx - side * W1 * 0.35, 3);
   return out;
@@ -1485,7 +1501,7 @@ function scarfMarkup(cx, neckY, sy, nw, Wb, ink, rng, classic, col, live) {
   out += `<path d="${band}" fill="${fill}" fill-opacity="${col ? 0.95 : 0.86}" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>`;
   // stripes follow the curve of the band, shaded off the band's own ink so they show on light or dark
   for (let i = 1; i <= 3; i++) {
-    const f = i / 4, y = t + 4 + (b - t) * f, w = W1 + 6 + (W2 - W1 - 6) * f;
+    const f = i / 4, y = t + 4 + (b - t) * f, w = (W1 + 6 + (W2 - W1 - 6) * f * f) * 0.86;   // inside the band's edges
     out += `<path d="M${(cx - w).toFixed(1)},${(y - 2).toFixed(1)} Q${cx},${(y + 8 + f * 6).toFixed(1)} ${(cx + w).toFixed(1)},${(y - 2).toFixed(1)}" stroke="${stripe}" stroke-width="1.6" fill="none" opacity="0.55"/>`;
   }
   // knot and tail hanging onto the chest on one side
@@ -1726,9 +1742,8 @@ function renderFromTraits(picks, index, seed, opts) {
   const toneSkin = toneShade ? mixHex('#FBF7EF', background.bg, 0.1) : null, shadeOp = (paperOp) => toneShade ? paperOp + 0.1 : paperOp;
   let svg=`<svg width="${SW}" height="${H}" viewBox="${VB_X} ${VB_Y} ${VB} ${VB}" xmlns="http://www.w3.org/2000/svg">`;
   svg+=`<rect x="${-OX}" width="${SW}" height="${H}" fill="${paper}"/>`;
-  const sidePat=bgPattern(background.pattern, background.bg, mulberry32((seed??0)*100003+index+31), ink);
-  if(sidePat) svg+=`<clipPath id="${sid}"><rect x="${-OX}" width="${OX}" height="${H}"/><rect x="${W}" width="${OX}" height="${H}"/></clipPath><g clip-path="url(#${sid})"><g transform="translate(${-W+OX} 0)">${sidePat}</g><g transform="translate(${W-OX} 0)">${sidePat}</g></g>`;
-  { const bp = bgPattern(background.pattern, background.bg, rng, ink); // centre pattern may spill over the strips so there's no seam
+  // one pattern enlarged to fill the square: the old side strips had their own copy, cut off in a straight line
+  { const bp0 = bgPattern(background.pattern, background.bg, rng, ink), bp = bp0 && `<g transform="translate(${cx} ${H/2}) scale(${(SW/W).toFixed(3)}) translate(${-cx} ${-H/2})">${bp0}</g>`;
     svg += animate ? sceneWrap((sr => bp.replace(/<path d="M[^"]*(?: L[^"]*){7} Z"[^>]*\/>/g, (m) => sparkFlash(m, 1.8 + sr() * 2.6, sr() * 4, 0.45)))(mulberry32((((seed ?? 0) * 5113) + index * 97 + 17) >>> 0)), '', seed, index, SW, H, -OX, 0) : bp; } // the scene holds still (only its sparks twinkle): a drifting, pulsing backdrop ticked out of step with the character and read as lag
   // accent glow behind the figure (spot colour = eye colour) + paper grain on its own rng stream
   svg+=`<defs><radialGradient id="ag${sid}" cx="50%" cy="46%" r="58%"><stop offset="0" stop-color="${accent}" stop-opacity="${lightBg?0.22:0.3}"/><stop offset="0.6" stop-color="${accent}" stop-opacity="${lightBg?0.07:0.1}"/><stop offset="1" stop-color="${accent}" stop-opacity="0"/></radialGradient></defs>`;
@@ -1747,7 +1762,7 @@ function renderFromTraits(picks, index, seed, opts) {
     const tagCol = far(accent) >= 95 && far(accent) >= far(ink) * 0.6 ? accent : ink;
     // the whole word (not just its centre) keeps a clear gap from the head, hair, ears and horns: every corner of
     // the word's box must sit outside a wide ellipse round the head. If no spot clears it, the roomiest spot is used.
-    const hx = headRx + 56, hy = headRy + 62, wHalf = 27, wTop = 24;
+    const hx = headRx + (hair.id === 'tentacles' ? 92 : 56), hy = headRy + (hair.id === 'tentacles' ? 118 : 62), wHalf = 27, wTop = 24;
     const room = (x, y) => Math.min(...[[x - wHalf, y], [x + wHalf, y], [x - wHalf, y - wTop], [x + wHalf, y - wTop], [x, y - wTop / 2]].map(([px, py]) => ((px-cx)/hx)**2 + ((py-(cy-12))/hy)**2));
     let best = null;
     for (let t = 0; t < 160 && placed.length < n; t++) {
@@ -1785,23 +1800,26 @@ function renderFromTraits(picks, index, seed, opts) {
     const nw = Math.max(12, headRx * 0.2);
     const f = (v) => v.toFixed(1), ti = Wb * 0.32;
     neckLift = neckLiftFor(Math.max(16, nw + 3), neckY);  // sloped builds: flat only across the collar, then down to the shoulder
-    const bust = !sl ? `M${(cx-Wb).toFixed(1)},${bot} L${(cx-Wb).toFixed(1)},${(sy+r).toFixed(1)} Q${(cx-Wb).toFixed(1)},${sy} ${(cx-Wb+r).toFixed(1)},${sy} L${(cx+Wb-r).toFixed(1)},${sy} Q${(cx+Wb).toFixed(1)},${sy} ${(cx+Wb).toFixed(1)},${(sy+r).toFixed(1)} L${(cx+Wb).toFixed(1)},${bot} Z`
-      : `M${f(cx-Wb)},${bot} L${f(cx-Wb)},${f(sy+sl+r)} Q${f(cx-Wb)},${f(sy+sl)} ${f(cx-Wb+r)},${f(sy+sl*0.75)} Q${f(cx-ti-6)},${f(sy+2)} ${f(cx-ti)},${f(sy)} L${f(cx+ti)},${f(sy)} Q${f(cx+ti+6)},${f(sy+2)} ${f(cx+Wb-r)},${f(sy+sl*0.75)} Q${f(cx+Wb)},${f(sy+sl)} ${f(cx+Wb)},${f(sy+sl+r)} L${f(cx+Wb)},${bot} Z`;
+    // the drawn shoulder line itself, so fill, rim, shadow and clothing all end exactly where the ink does
+    const bust = roughPath(!sl ? [[cx-Wb,bot],[cx-Wb,sy+r],[cx-Wb+r*0.3,sy+r*0.3],[cx-Wb+r,sy],[cx+Wb-r,sy],[cx+Wb-r*0.3,sy+r*0.3],[cx+Wb,sy+r],[cx+Wb,bot]] : [[cx-Wb,bot],[cx-Wb,sy+sl+r],[cx-Wb+r*0.3,sy+sl+r*0.25],[cx-Wb+r,sy+sl*0.75],[cx-ti,sy],[cx+ti,sy],[cx+Wb-r,sy+sl*0.75],[cx+Wb-r*0.3,sy+sl+r*0.25],[cx+Wb,sy+sl+r],[cx+Wb,bot]],mulberry32((seed??0)*100003+index+55),jit*0.6);
     const neck = `M${(cx-nw).toFixed(1)},${(neckY-8-neckLift).toFixed(1)} L${(cx+nw).toFixed(1)},${(neckY-8-neckLift).toFixed(1)} L${(cx+nw+3).toFixed(1)},${(sy+6).toFixed(1)} L${(cx-nw-3).toFixed(1)},${(sy+6).toFixed(1)} Z`;
     const sc = lightBg ? (toneShade || '#3b2f22') : accent, dx = lightBg ? 7 : 0, dy = lightBg ? 9 : 0;
     for (const [w,o] of (lightBg ? [[0,0.12]] : [[6,0.18]])) svg+=`<path d="${bust}" fill="${sc}" stroke="${sc}" stroke-width="${w}" stroke-linejoin="round" opacity="${o}" transform="translate(${dx} ${dy})"/>`;
     svg+=`<path d="${bust}" fill="none" stroke="${accent}" stroke-width="${(sw*3.2).toFixed(1)}" stroke-linejoin="round" opacity="0.75" transform="translate(-3.5 -2.5)"/>`;
     svg+=`<path d="${bust}" fill="${skin}"/><path d="${neck}" fill="${skin}"/>`;
-    // clothing is clipped to the body (plus everything above the shoulder line, for scarves/collars)
-    // only a scarf may sit above the shoulder line; every other garment stays on the body (a shirt's top edge
-    // used to float as a stray bar over the sloped boxy shoulders)
-    svg+=`<clipPath id="cl${sid}"><path d="${bust}"/><path d="${neck}"/>${/^scarf/.test(clothing.id) ? `<rect x="${-OX}" y="0" width="${SW}" height="${(sy-6).toFixed(1)}"/>` : ''}</clipPath>`;
+    // clothing linework is clipped to the body, so no top edge pokes out past the shoulders (scarves are drawn
+    // separately, over it)
+    svg+=`<clipPath id="cl${sid}"><path d="${bust}"/><path d="${neck}"/></clipPath>`;
     svg+=`<clipPath id="bw${sid}"><path d="${bust}"/><path d="${neck}"/></clipPath><g clip-path="url(#bw${sid})">`
        + `<ellipse cx="${(cx+Wb*0.75).toFixed(1)}" cy="${(sy+90).toFixed(1)}" rx="${(Wb*1.0).toFixed(1)}" ry="130" fill="${shade}" opacity="${lightBg?shadeOp(0.16):0.45}"/>`
        + `<ellipse cx="${(cx-Wb*0.45).toFixed(1)}" cy="${(sy+22).toFixed(1)}" rx="${(Wb*0.55).toFixed(1)}" ry="34" fill="#ffffff" opacity="${lightBg?0.4:0.06}"/>`
        + `<rect x="${(cx-nw-4).toFixed(1)}" y="${(neckY-8-neckLift).toFixed(1)}" width="${(nw*2+8).toFixed(1)}" height="${(sy-neckY+14+neckLift).toFixed(1)}" fill="${shade}" opacity="${lightBg?0.12:0.3}"/></g>`;
-    svg+=`<path d="${roughPath(!sl ? [[cx-Wb,bot],[cx-Wb,sy+r],[cx-Wb+r*0.3,sy+r*0.3],[cx-Wb+r,sy],[cx+Wb-r,sy],[cx+Wb-r*0.3,sy+r*0.3],[cx+Wb,sy+r],[cx+Wb,bot]] : [[cx-Wb,bot],[cx-Wb,sy+sl+r],[cx-Wb+r*0.3,sy+sl+r*0.25],[cx-Wb+r,sy+sl*0.75],[cx-ti,sy],[cx+ti,sy],[cx+Wb-r,sy+sl*0.75],[cx+Wb-r*0.3,sy+sl+r*0.25],[cx+Wb,sy+sl+r],[cx+Wb,bot]],mulberry32((seed??0)*100003+index+55),jit*0.6)}" fill="none" stroke="${ink}" stroke-width="${sw}" stroke-linejoin="round" opacity="0.9"/>`;
+    svg+=`<path d="${bust}" fill="none" stroke="${ink}" stroke-width="${sw}" stroke-linejoin="round" opacity="0.9"/>`;
   }
+  { const nw = Math.max(12, headRx * 0.2), ny = cy + bodyRy - 12 - neckLift, sy = cy + bodyRy + 22, f = (v) => v.toFixed(1);
+    svg += `<path d="M${f(cx-nw)},${f(ny)} L${f(cx-nw-2.4)},${f(sy)} M${f(cx+nw)},${f(ny)} L${f(cx+nw+2.4)},${f(sy)}" stroke="${ink}" stroke-width="${sw}" fill="none" stroke-linecap="round" opacity="0.9"/>`; }
+  // soft cast shadow of the head, only where it falls on the neck and body (it used to hang in the air either side)
+  svg+=`<g clip-path="url(#bw${sid})"><ellipse cx="${cx+6}" cy="${(cy+bodyRy+14).toFixed(1)}" rx="${(headRx*0.72).toFixed(1)}" ry="13" fill="${lightBg?'#2a2119':'#000'}" opacity="${lightBg?0.2:0.45}"/></g>`;
   // loose ink hatching on the body's shadow side (every outfit), so clothed bodies aren't flat blanks
   { const g = mulberry32((seed??0)*100003+index+171), bx0 = cx + 30, by0 = cy + bodyRy + 70;
     let hd = ''; for (let i = 0; i < 8; i++) { const x = bx0 + i * 6 + (g()-0.5)*4, y = by0 + i * 4 + (g()-0.5)*4; hd += `M${x.toFixed(1)},${y.toFixed(1)} l${(-10+(g()-0.5)*3).toFixed(1)},${(30+(g()-0.5)*8).toFixed(1)} `; }
@@ -1814,8 +1832,6 @@ function renderFromTraits(picks, index, seed, opts) {
     const wrap = picks.scarfStyle && picks.scarfStyle.id === 'long_wrap';
     svg += (wrap ? scarfWrapMarkup : scarfMarkup)(cx, neckY, sy, nw, Wb, ink, mulberry32((seed??0)*100003+index+59), clothing.id.endsWith('_classic'), picks.scarfColor && picks.scarfColor.hex, animate);
   }
-  // soft cast shadow of the head on the neck/collar
-  svg+=`<ellipse cx="${cx+6}" cy="${(cy+bodyRy+14).toFixed(1)}" rx="${(headRx*0.72).toFixed(1)}" ry="13" fill="${lightBg?'#2a2119':'#000'}" opacity="${lightBg?0.2:0.45}"/>`;
   // accent rim light (only the outer edge shows: the head base fill covers the inner half)
   const headMark = svg.length; // live: everything from here to the accessories moves with the head
   const hm = animate ? liveHeadMove(mulberry32(((seed??0)*7717+index*131+3019)>>>0), cx, cy+headRy, mm0.k, mm0.s, mm0.kinds) : null;
@@ -1824,7 +1840,7 @@ function renderFromTraits(picks, index, seed, opts) {
   const headSkin = darkHead ? (lightBg ? '#1a1a1a' : '#0c0c0c') : (lightBg?(toneSkin||'#FBF7EF'):'#151515');
   // v3 polish odd features that sit BEHIND the head (ears, antennae): the head's own fill covers their roots
   if (hair.id==='dreads') { const dl = (m) => animate ? liveHair(m, hair.id, cx, cy, headRx, headRy, ((seed??0)*5813+index*197+29)>>>0) : m;
-    svg += lagWrap(dl(hairMarkup(hair.id, cx, cy, headRx, headRy, ink, mulberry32((seed??0)*100003+index+7), headEdgeFn(headPath, cx, cy))), 1.2); }
+    svg += lagWrap(dl(hairMarkup(hair.id, cx, cy, headRx, headRy, ink, mulberry32((seed??0)*100003+index+7), headEdgeFn(headPoly, cx, cy))), 1.2); }
   if (featureId==='pointy_ears') {
     const er = mulberry32((seed??0)*100003+index+611), ey = eyeY + 4 + rj(er, 4);
     const flick = mulberry32(((seed??0)*7919+index*131+617)>>>0); // own stream: stills never change
@@ -1875,10 +1891,10 @@ function renderFromTraits(picks, index, seed, opts) {
   // hair strands (dreads, long hair...) are masked off around the mouth so they never cover it
   svg+=`<mask id="hm${sid}" maskUnits="userSpaceOnUse" x="${-OX}" y="0" width="${SW}" height="${H}"><rect x="${-OX}" width="${SW}" height="${H}" fill="#fff"/><ellipse cx="${cx}" cy="${cy+48}" rx="36" ry="21" fill="#000"/></mask><g mask="url(#hm${sid})">`;
   const hairLive = (m) => animate ? liveHair(m, hair.id, cx, cy, headRx, headRy, ((seed??0)*5813+index*197+29)>>>0) : m;
-  const headEdge = headEdgeFn(headPath, cx, cy);
+  const headEdge = headEdgeFn(headPoly, cx, cy);
   const hairGain = /^horns/.test(hair.id) ? 0 : 1.2; // horns are rigid (part of the skull); soft hair trails the head
-  if (hair.id!=='dreads') svg+=lagWrap(hairLive(hairMarkup(hair.id, cx, cy, headRx, headRy, ink, mulberry32((seed??0)*100003+index+7), headEdge)), hairGain);
-  if(faceInk!==ink && hair.id!=='dreads') svg+=`<g clip-path="url(#hw${sid})">`+lagWrap(hairLive(hairMarkup(hair.id, cx, cy, headRx, headRy, faceInk, mulberry32((seed??0)*100003+index+7), headEdge)), hairGain)+'</g>';
+  if (hair.id!=='dreads') svg+=lagWrap(hairLive(hairMarkup(hair.id, cx, cy, headRx, headRy, ink, mulberry32((seed??0)*100003+index+7), headEdge, featureId==='pointy_ears')), hairGain);
+  if(faceInk!==ink && /^(bush|bandana)$/.test(hair.id)) /* the only styles that cross the face; the rest leave from its edge */ svg+=`<g clip-path="url(#hw${sid})">`+lagWrap(hairLive(hairMarkup(hair.id, cx, cy, headRx, headRy, faceInk, mulberry32((seed??0)*100003+index+7), headEdge, featureId==='pointy_ears')), hairGain)+'</g>';
   svg+='</g>';
   const rngN=mulberry32((seed??0)*100003+index+9);
   const noseType=Math.floor(rngN()*3);
@@ -1921,9 +1937,11 @@ function renderFromTraits(picks, index, seed, opts) {
   // starburst / round / spiral / x ~12px above centre, large starburst ~16, hollow sockets ~20),
   // above the grey/dark socket ring when there is one, and above glasses frames (eyeR+4)
   const eyeTop = eyeStyle.id === 'hollow_socket' ? 20 : eyeStyle.id === 'starburst_lg' ? 16 : 12;
-  const browY = eyeY - Math.max(Math.max(eyeTop, eyeR + 8) + 9, // eyeR+8: the soft glow ring around every eye
-     needsClearing ? eyeR * 1.45 * 0.95 + 9 : 0, accessory.id === 'glasses' ? eyeR + 4 + 9 : 0);
-  { const brows = expressionMod(expression.id, eyeL, eyeR2_pos, eyeY, browY, faceInk, mulberry32((seed??0)*100003+index+8));
+  const browY = eyeY - Math.max(Math.max(eyeTop, eyeR + 8) + 5, // eyeR+8: the soft glow ring around every eye
+     needsClearing ? eyeR * 1.45 * 0.95 + 5 : 0, accessory.id === 'glasses' ? eyeR + 4 + 7 : 0);
+  // sleepy pieces rest with the lid part way down when animated: the brow comes down with it, or it hangs far above
+  const browDrop = animate && mm0.blink === 'heavy' && accessory.id !== 'glasses' ? Math.max(0, (eyeY - 15) - browY) : 0;
+  { const brows = expressionMod(expression.id, eyeL, eyeR2_pos, eyeY, browY + browDrop, faceInk, mulberry32((seed??0)*100003+index+8));
     const bl = animate && expression.id !== 'dead' ? liveBrows(brows, mulberry32((seed??0)*100003+index+4441), mm0.brow) : brows;
     svg += moment === 'gasp' ? '<g>' + momentAnim('translate', '0 0', '0 -7', mAt, 0.7) + bl + '</g>' : bl; }
   const glanceOn = animate && mm0.glance && expression.id !== 'dead';
@@ -1943,7 +1961,7 @@ function renderFromTraits(picks, index, seed, opts) {
   svg+=eyeEv(starburstEye(eyeR2_pos,eyeY,eyeR,eyeSpikes,eyeColor.hex,eyeColor.glow,mulberry32((seed??0)*100003+index+11),hollow,eyeStyle.id,faceInk,eyeAnimOpts), eyeR2_pos, false);
   if (glanceOn) svg += '</g>';
   { const mm = mouthMarkup(mouth.id, cx, cy, faceInk, mulberry32((seed??0)*100003+index+12)); if (moment === 'yawn') svg += '<g>' + momentAnim(null, '1', '0', mAt, 1.1, 'opacity'); svg += animate && expression.id !== 'dead' ? liveMouth(mm, mouth.id, cx, cy, ((seed??0)*6271+index*151+41)>>>0) : mm; if (moment === 'yawn') svg += '</g>' + `<g opacity="0">${momentAnim(null, '0', '1', mAt, 1.1, 'opacity')}` /* the O starts at the usual mouth line, clear of a nose ring (cy+33) */ + `<ellipse cx="${cx}" cy="${cy + 53}" rx="8.5" ry="11" fill="#1d1216" stroke="${faceInk}" stroke-width="2.4"/>` + `<path d="M${cx - 4.5} ${cy + 59.5} Q${cx} ${cy + 55} ${cx + 4.5} ${cy + 59.5}" fill="none" stroke="#c96a72" stroke-width="2" stroke-linecap="round" opacity="0.85"/></g>`; }
-  svg+=accessoryMarkup(accessory.id, cx, cy, eyeL, eyeR2_pos, eyeY, eyeR, /scar|tattoo/.test(accessory.id)?faceInk:ink, eyeColor.hex, mulberry32((seed??0)*100003+index+13), headRy, hair.id, isOneOfOne, background.bg, clothing.id, headPath);
+  svg+=accessoryMarkup(accessory.id, cx, cy, eyeL, eyeR2_pos, eyeY, eyeR, /scar|tattoo/.test(accessory.id)?faceInk:ink, eyeColor.hex, mulberry32((seed??0)*100003+index+13), headRy, hair.id, isOneOfOne, background.bg, clothing.id, headPath, eyeStyle.id === 'hollow_socket' ? 24 : needsClearing ? eyeR * 1.45 : 0);
   // the head, its shadow and everything on it move as one: a static tilt (pose) about the neck, and the live head move
   { const to = poseTilt ? `<g transform="rotate(${poseTilt.toFixed(1)} ${cx} ${(cy + headRy).toFixed(1)})">` : '';
     const open = to + (animate ? hm.open : ''), close = (animate ? hm.close : '') + (to ? '</g>' : '');
