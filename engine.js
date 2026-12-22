@@ -859,29 +859,21 @@ function hairMarkup(style,cx,cy,headRx,headRy,ink,rng,edge) {
       out+=`<path d="${roughLine(cx+Math.cos(a)*(headRx-4),cy+Math.sin(a)*(headRy-4),cx+Math.cos(a)*r,cy+Math.sin(a)*r-8,rng,4)}" stroke="${ink}" stroke-width="1.2" fill="none"/>`;
     }
   } else if(style==='dreads'){
+    // dreads hang like real hair: rooted along the upper outline on both sides of the crown, they fall
+    // down OUTSIDE the face (never across the eyes or mouth), each a soft curve that ends beside the jaw
     const count=6+Math.floor(rng()*4);
+    let wide=headRx; if(edge) for(let k=0;k<=24;k++){ const ang=-Math.PI/2+k/24*Math.PI; wide=Math.max(wide,Math.abs(Math.cos(ang))*edge(ang)); }
     for(let i=0;i<count;i++){
-      const a=-Math.PI*0.7+(i/(count-1))*Math.PI*1.2;
-      const len=50+rng()*60;
-      let bx=cx+Math.cos(a)*headRx*0.7, by=cy+Math.sin(a)*headRy*0.7-10;
-      let tx=bx+Math.cos(a)*len+(rng()-0.5)*12;
-      let ty=by+len*0.8+(rng()-0.5)*10;
-      const w=4+rng()*3; let qx=bx+(rng()-0.5)*20, qy=by+len*0.4;
-      // a dread must never cross the eyes (it read as something sticking out of them): one that would is
-      // re-hung from the head's outline, falling outward down the side; if it still crosses, it is left out below
-      const ex0=headRx*0.38, eyeHit=()=>{ for(let k=0;k<=24;k++){ const t=k/24, x=(1-t)*(1-t)*bx+2*(1-t)*t*qx+t*t*tx, y=(1-t)*(1-t)*by+2*(1-t)*t*qy+t*t*ty;
-        if(((x-(cx-ex0))/30)**2+((y-(cy-12))/28)**2<1 || ((x-(cx+ex0))/30)**2+((y-(cy-12))/28)**2<1) return true; } return false; };
-      if(eyeHit()){ const s=Math.cos(a)<0?-1:1, dx=tx-bx; [bx,by]=rootAt(a,0.9,3);
-        qx=bx+s*(14+Math.abs(dx)*0.25); qy=by+len*0.45; tx=bx+s*(18+Math.abs(dx)*0.45); ty=by+len*0.85; }
-      // a strand that would cross the mouth or hang below the chin is left out entirely (cutting it
-      // with a mask left stubs and stray dots); rng draws are unchanged so other strands stay put
+      const s=i%2?1:-1, j=Math.floor(i/2), per=Math.ceil(count/2);
+      const ang=-Math.PI/2+s*(0.32+(j/Math.max(1,per-1))*0.78)+(rng()-0.5)*0.08;   // from near the crown down to the temple
+      const [bx,by]=rootAt(ang,0.95,2);
+      const len=70+rng()*55, w=4.5+rng()*2.5;
+      const ox=cx+s*(wide+6+j*5+rng()*6);                     // each strand a little further out than the one above it
+      const qx=ox+s*(4+rng()*6), qy=by+len*0.35;
+      const tx=ox+s*(6+rng()*14), ty=Math.min(by+len, cy+headRy*0.95);
       const at=(t)=>[(1-t)*(1-t)*bx+2*(1-t)*t*qx+t*t*tx,(1-t)*(1-t)*by+2*(1-t)*t*qy+t*t*ty];
-      let ok=!eyeHit();
-      for(let k=0;k<=20&&ok;k++){ const [x,y]=at(k/20);
-        if(((x-cx)/46)**2+((y-(cy+47))/28)**2<1 || (y>cy+headRy+2 && Math.abs(x-cx)<headRx*1.4)) ok=false; }
       const marks=[];
-      for(let j=1;j<4;j++){ const [mx,my]=at(j*0.22); marks.push(`<path d="${roughLine(mx-w*0.4,my,mx+w*0.4,my,rng,0.5)}" stroke="${ink}" stroke-width="0.6" fill="none" opacity="0.5"/>`); }
-      if(!ok) continue;
+      for(let m=1;m<4;m++){ const [mx,my]=at(0.3+m*0.17); marks.push(`<path d="${roughLine(mx-w*0.45,my,mx+w*0.45,my,rng,0.5)}" stroke="${ink}" stroke-width="0.6" fill="none" opacity="0.5"/>`); }
       out+=`<path d="M${bx.toFixed(1)},${by.toFixed(1)} Q${qx.toFixed(1)},${qy.toFixed(1)} ${tx.toFixed(1)},${ty.toFixed(1)}" stroke="${ink}" stroke-width="${w.toFixed(1)}" fill="none" stroke-linecap="round"/>`+marks.join('');
     }
   } else if(style==='bush'){
