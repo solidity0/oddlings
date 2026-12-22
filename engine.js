@@ -1197,9 +1197,9 @@ function expressionMod(expr,lx,rx,eyeY,browY,ink,rng) {
     const mx=(lx+rx)/2;
     out+=`<path d="M${f(mx-4)},${f(browY-16)} Q${f(mx+8+(rng()-0.5)*4)},${f(browY-6)} ${f(mx+2)},${f(browY+2)}" stroke="${ink}" stroke-width="1.5" fill="none"/>`;
   } else if(expr==='dead'){
-    // drooping lids across the eyes
-    [lx,rx].forEach((bx)=>{
-      out+=`<path d="${roughLine(bx-10,eyeY-8,bx+10,eyeY+2,rng,1)}" stroke="${ink}" stroke-width="1.8" fill="none" opacity="0.6"/>`;
+    // tired brows above the eyes, drooping toward the outer ends
+    [[lx,1],[rx,-1]].forEach(([bx,dir])=>{
+      out+=`<path d="${roughLine(bx-12,browY+4*dir,bx+12,browY-4*dir,rng,1)}" stroke="${ink}" stroke-width="2" fill="none"/>`;
     });
   } else if(expr==='ecstatic'){
     // arched brows, raised a little
