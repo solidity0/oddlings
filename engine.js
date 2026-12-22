@@ -1696,7 +1696,7 @@ function renderFromTraits(picks, index, seed, opts) {
   const sidePat=bgPattern(background.pattern, background.bg, mulberry32((seed??0)*100003+index+31), ink);
   if(sidePat) svg+=`<clipPath id="${sid}"><rect x="${-OX}" width="${OX}" height="${H}"/><rect x="${W}" width="${OX}" height="${H}"/></clipPath><g clip-path="url(#${sid})"><g transform="translate(${-W+OX} 0)">${sidePat}</g><g transform="translate(${W-OX} 0)">${sidePat}</g></g>`;
   { const bp = bgPattern(background.pattern, background.bg, rng, ink); // centre pattern may spill over the strips so there's no seam
-    svg += animate ? sceneWrap((sr => bp.replace(/<path d="M[^"]*(?: L[^"]*){7} Z"[^>]*\/>/g, (m) => sparkFlash(m, 1.8 + sr() * 2.6, sr() * 4, 0.45)))(mulberry32((((seed ?? 0) * 5113) + index * 97 + 17) >>> 0)), /splat|chaos/.test(background.id) ? 'drift breathe' : 'drift', seed, index, SW, H, -OX, 0) : bp; }
+    svg += animate ? sceneWrap((sr => bp.replace(/<path d="M[^"]*(?: L[^"]*){7} Z"[^>]*\/>/g, (m) => sparkFlash(m, 1.8 + sr() * 2.6, sr() * 4, 0.45)))(mulberry32((((seed ?? 0) * 5113) + index * 97 + 17) >>> 0)), '', seed, index, SW, H, -OX, 0) : bp; } // the scene holds still (only its sparks twinkle): a drifting, pulsing backdrop ticked out of step with the character and read as lag
   // accent glow behind the figure (spot colour = eye colour) + paper grain on its own rng stream
   svg+=`<defs><radialGradient id="ag${sid}" cx="50%" cy="46%" r="58%"><stop offset="0" stop-color="${accent}" stop-opacity="${lightBg?0.22:0.3}"/><stop offset="0.6" stop-color="${accent}" stop-opacity="${lightBg?0.07:0.1}"/><stop offset="1" stop-color="${accent}" stop-opacity="0"/></radialGradient></defs>`;
   svg+=`<rect x="${-OX}" width="${SW}" height="${H}" fill="url(#ag${sid})"/>`;
