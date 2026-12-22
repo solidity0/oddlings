@@ -863,14 +863,20 @@ function hairMarkup(style,cx,cy,headRx,headRy,ink,rng,edge) {
     for(let i=0;i<count;i++){
       const a=-Math.PI*0.7+(i/(count-1))*Math.PI*1.2;
       const len=50+rng()*60;
-      const bx=cx+Math.cos(a)*headRx*0.7, by=cy+Math.sin(a)*headRy*0.7-10;
-      const tx=bx+Math.cos(a)*len+(rng()-0.5)*12;
-      const ty=by+len*0.8+(rng()-0.5)*10;
-      const w=4+rng()*3, qx=bx+(rng()-0.5)*20, qy=by+len*0.4;
+      let bx=cx+Math.cos(a)*headRx*0.7, by=cy+Math.sin(a)*headRy*0.7-10;
+      let tx=bx+Math.cos(a)*len+(rng()-0.5)*12;
+      let ty=by+len*0.8+(rng()-0.5)*10;
+      const w=4+rng()*3; let qx=bx+(rng()-0.5)*20, qy=by+len*0.4;
+      // a dread must never cross the eyes (it read as something sticking out of them): one that would is
+      // re-hung from the head's outline, falling outward down the side; if it still crosses, it is left out below
+      const ex0=headRx*0.38, eyeHit=()=>{ for(let k=0;k<=24;k++){ const t=k/24, x=(1-t)*(1-t)*bx+2*(1-t)*t*qx+t*t*tx, y=(1-t)*(1-t)*by+2*(1-t)*t*qy+t*t*ty;
+        if(((x-(cx-ex0))/30)**2+((y-(cy-12))/28)**2<1 || ((x-(cx+ex0))/30)**2+((y-(cy-12))/28)**2<1) return true; } return false; };
+      if(eyeHit()){ const s=Math.cos(a)<0?-1:1, dx=tx-bx; [bx,by]=rootAt(a,0.9,3);
+        qx=bx+s*(14+Math.abs(dx)*0.25); qy=by+len*0.45; tx=bx+s*(18+Math.abs(dx)*0.45); ty=by+len*0.85; }
       // a strand that would cross the mouth or hang below the chin is left out entirely (cutting it
       // with a mask left stubs and stray dots); rng draws are unchanged so other strands stay put
       const at=(t)=>[(1-t)*(1-t)*bx+2*(1-t)*t*qx+t*t*tx,(1-t)*(1-t)*by+2*(1-t)*t*qy+t*t*ty];
-      let ok=true;
+      let ok=!eyeHit();
       for(let k=0;k<=20&&ok;k++){ const [x,y]=at(k/20);
         if(((x-cx)/46)**2+((y-(cy+47))/28)**2<1 || (y>cy+headRy+2 && Math.abs(x-cx)<headRx*1.4)) ok=false; }
       const marks=[];
@@ -1207,7 +1213,8 @@ function liveHair(markup, id, cx, cy, headRx, headRy, seed) {
   if (!markup || id === 'none') return markup;
   if (/^horns/.test(id)) return markup; // horns are bone: they hold still and only move with the head
   const r = mulberry32(seed), t = (v) => (+v).toFixed(2), sp = '0.45 0 0.55 1';
-  const AMP = { tentacles: [6, 10], long_wild: [3, 5.5], dreads: [3, 5.5], bush: [2, 3.5], short_messy: [3, 5], spiky: [2.5, 4.5], bandana: [1.5, 3] }[id] || [2, 4];
+  // each strand swings on its own, big enough to read through the stop-motion steps and out of step with the head
+  const AMP = { tentacles: [8, 12], long_wild: [6, 9], dreads: [6, 10], bush: [3, 5], short_messy: [4, 7], spiky: [3, 5], bandana: [2, 4] }[id] || [3, 6];
   // split into top-level elements; a path starts a strand, anything else (suckers, beads) joins the strand before it
   const els = []; let depth = 0, from = 0;
   markup.replace(/<(\/?)(\w+)[^>]*?(\/?)>/g, (tag, close, name, self, at) => {
@@ -1219,7 +1226,7 @@ function liveHair(markup, id, cx, cy, headRx, headRy, seed) {
   });
   if (!els.length) return markup;
   const strands = [];
-  for (const el of els) { if (/^<path\b/.test(el) || !strands.length) strands.push([el]); else strands[strands.length - 1].push(el); }
+  for (const el of els) { if ((/^<path\b/.test(el) && !/ opacity="0\.5"/.test(el)) || !strands.length) strands.push([el]); else strands[strands.length - 1].push(el); }
   return strands.map((g) => {
     const m = / d="M ?(-?[\d.]+)[ ,](-?[\d.]+)/.exec(g[0]);
     if (!m) return g.join('');
