@@ -612,28 +612,43 @@ function blinkShape(kind, at) {
   if (kind === 'double') { const a = Math.min(at, 0.84); return 'values="1,1;1,1;1,0.1;1,1;1,0.1;1,1;1,1" keyTimes="0;' + k(a) + ';' + k(a + 0.03) + ';' + k(a + 0.06) + ';' + k(a + 0.09) + ';' + k(a + 0.12) + ';1"'; }
   return at > 0.5 ? 'values="1,1;1,1;1,0.1;1,1;1,1" keyTimes="0;0.9;0.94;0.98;1"' : 'values="1,1;1,1;1,0.08;1,1;1,1" keyTimes="0;0.44;0.5;0.56;1"';
 }
-function wrapEyeAnim(inner, style, cx, cy, animOpts) {
+// the blink is an eyelid: the eye is wiped away from the top down (a clip, so nothing is painted over the face and
+// it matches every skin, shading and starry head), with a lid line riding the edge, and the closed eye reads as a
+// soft curved line. The eye itself never squashes (squeezing spinning spirals flat turned them into tilted slits).
+// Sleepy pieces rest with heavy half-closed lids.
+function eyeBlink(body, cx, cy, r, animOpts) {
+  // exact stop-motion frames on the 6 s loop (already discrete, so the frame snapper leaves them alone): a crisp
+  // blink is half / shut / shut / half; jittery pieces blink twice; sleepy ones rest heavy-lidded and close fully
+  const F = 1 / (STOP_FPS * LOOP_SEC), at = Math.round((0.1 + Math.min(1, (+animOpts.blinkPhase || 0) / 3) * 0.7) / F) * F;
+  const kind = animOpts.blinkKind, rest = kind === 'heavy' ? 0.4 : 0;
+  const one = kind === 'heavy' ? [[0, 0.7], [1, 1], [4, 0.7], [5, rest]] : [[0, 0.5], [1, 1], [3, 0.5], [4, 0]];
+  const steps = [[0, rest]].concat(one.map(([k, c]) => [at + k * F, c]));
+  if (kind === 'double') one.forEach(([k, c]) => steps.push([at + (k + 7) * F, c]));
+  const cov = steps.map((x) => x[1]), kt = steps.map((x) => (+x[0]).toFixed(4)).join(';'), R = r + 10, f = (v) => (+v).toFixed(1);
+  const id = (animOpts.idp || 'e') + 'l' + (animOpts.n = (animOpts.n || 0) + 1);
+  const t = `calcMode="discrete" dur="${LOOP_SEC}s" repeatCount="indefinite"`;
+  const edgeOp = cov.map((c) => (c > 0.02 && c < 0.97 ? 1 : 0)).join(';'), shutOp = cov.map((c) => (c >= 0.97 ? 1 : 0)).join(';');
+  const ink = animOpts.lidInk || '#e8e8e8';
+  return `<clipPath id="${id}"><rect x="${f(cx - R - 30)}" y="${f(cy - R)}" width="${f(2 * R + 60)}" height="${f(2 * R + 30)}"><animate attributeName="y" values="${cov.map((c) => f(cy - R + c * 2 * R)).join(';')}" keyTimes="${kt}" ${t}/></rect></clipPath>`
+    + `<clipPath id="${id}c"><circle cx="${cx}" cy="${cy}" r="${f(r + 2)}"/></clipPath>`
+    + `<g clip-path="url(#${id})">${body}</g>`
+    + `<g clip-path="url(#${id}c)"><g opacity="0"><animate attributeName="opacity" values="${edgeOp}" keyTimes="${kt}" ${t}/>`
+    + `<line x1="${f(cx - R)}" y1="${f(cy - R)}" x2="${f(cx + R)}" y2="${f(cy - R)}" stroke="${ink}" stroke-width="2" stroke-linecap="round">`
+    + `<animateTransform attributeName="transform" type="translate" values="${cov.map((c) => '0 ' + f(c * 2 * R)).join(';')}" keyTimes="${kt}" ${t}/></line></g></g>`
+    + `<path d="M${f(cx - r * 0.85)},${f(cy + 1)} Q${cx},${f(cy + r * 0.55)} ${f(cx + r * 0.85)},${f(cy + 1)}" stroke="${ink}" stroke-width="2" fill="none" stroke-linecap="round" opacity="0"><animate attributeName="opacity" values="${shutOp}" keyTimes="${kt}" ${t}/></path>`;
+}
+function wrapEyeAnim(inner, style, cx, cy, animOpts, r) {
   if (!animOpts || !animOpts.animate) return inner;
-  // every eye style also blinks now and then (round eyes already do), so every character feels alive
-  if (style !== 'round') {
-    const { blinkDur, blinkPhase } = animOpts;
-    inner = `<g transform="translate(${cx},${cy})"><animateTransform attributeName="transform" type="scale" additive="sum" ${blinkShape(animOpts.blinkKind, 0.9)} dur="${blinkDur}s" begin="-${blinkPhase}s" repeatCount="indefinite"/><g transform="translate(${-cx},${-cy})">${inner}</g></g>`;
-  }
-  const { blinkDur, blinkPhase, pulseDur, pulsePhase, spinDur, spinDir } = animOpts;
-  if (style === 'spiral') {
-    return `<g><animateTransform attributeName="transform" type="rotate" from="0 ${cx} ${cy}" to="${(spinDir*360).toFixed(0)} ${cx} ${cy}" dur="${spinDur}s" repeatCount="indefinite"/>${inner}</g>`;
-  }
-  if (style === 'round') {
-    // Quick blink (vertical squeeze) with a long pause between — realistic
-    // rhythm rather than a continuous flutter.
-    return `<g transform="translate(${cx},${cy})"><animateTransform attributeName="transform" type="scale" additive="sum" ${blinkShape(animOpts.blinkKind, 0.44)} dur="${blinkDur}s" begin="-${blinkPhase}s" repeatCount="indefinite"/><g transform="translate(${-cx},${-cy})">${inner}</g></g>`;
-  }
-  if (style === 'x_eyes') {
-    return `<g opacity="1"><animate attributeName="opacity" values="1;0.5;1" dur="${pulseDur}s" begin="-${pulsePhase}s" repeatCount="indefinite"/>${inner}</g>`;
-  }
-  // starburst / starburst_lg / hollow_star / hollow_socket: gentle breathing
-  // pulse — suits a glowing/watching look better than a mechanical blink.
-  return `<g transform="translate(${cx},${cy})"><animateTransform attributeName="transform" type="scale" additive="sum" values="1;1.06;1" dur="${pulseDur}s" begin="-${pulsePhase}s" repeatCount="indefinite"/><g transform="translate(${-cx},${-cy})">${inner}</g></g>`;
+  const { pulseDur, pulsePhase, spinDur, spinDir } = animOpts;
+  let body;
+  if (style === 'spiral') body = `<g><animateTransform attributeName="transform" type="rotate" from="0 ${cx} ${cy}" to="${(spinDir*360).toFixed(0)} ${cx} ${cy}" dur="${spinDur}s" repeatCount="indefinite"/>${inner}</g>`;
+  else if (style === 'round') body = inner;
+  else if (style === 'x_eyes') body = `<g opacity="1"><animate attributeName="opacity" values="1;0.5;1" dur="${pulseDur}s" begin="-${pulsePhase}s" repeatCount="indefinite"/>${inner}</g>`;
+  // starburst / starburst_lg / hollow_star / hollow_socket: gentle breathing pulse
+  else body = `<g transform="translate(${cx},${cy})"><animateTransform attributeName="transform" type="scale" additive="sum" values="1;1.06;1" dur="${pulseDur}s" begin="-${pulsePhase}s" repeatCount="indefinite"/><g transform="translate(${-cx},${-cy})">${inner}</g></g>`;
+  // a contrast socket behind the eye (when the eye would vanish into the head) closes with the eye
+  body = ((animOpts.sockets && animOpts.sockets[cx]) || '') + body;
+  return eyeBlink(body, cx, cy, r || 12, Object.assign(animOpts, { blinkAt: style === 'round' ? 0.44 : 0.9 }));
 }
 
 function starburstEye(cx,cy,r,spikes,eyeColor,eyeGlow,rng,hollow=false,style='starburst',ink='#e8e8e8',animOpts=null) {
@@ -647,13 +662,13 @@ function starburstEye(cx,cy,r,spikes,eyeColor,eyeGlow,rng,hollow=false,style='st
       out+=`<path d="${roughEllipse(cx,cy,rr,rr*0.85,rng,14,1)}" fill="none" stroke="${eyeColor}" stroke-width="1.5"/>`;
     }
     out+=`<circle cx="${cx}" cy="${cy}" r="${r*0.2}" fill="${eyeColor}"/>`;
-    return wrapEyeAnim(out, style, cx, cy, animOpts);
+    return wrapEyeAnim(out, style, cx, cy, animOpts, r);
   }
   if(style==='x_eyes'){
     const w=r*0.9, sw=r*0.38;
     out+=`<line x1="${(cx-w).toFixed(1)}" y1="${(cy-w).toFixed(1)}" x2="${(cx+w).toFixed(1)}" y2="${(cy+w).toFixed(1)}" stroke="${eyeColor}" stroke-width="${sw.toFixed(1)}" stroke-linecap="round"/>`;
     out+=`<line x1="${(cx+w).toFixed(1)}" y1="${(cy-w).toFixed(1)}" x2="${(cx-w).toFixed(1)}" y2="${(cy+w).toFixed(1)}" stroke="${eyeColor}" stroke-width="${sw.toFixed(1)}" stroke-linecap="round"/>`;
-    return wrapEyeAnim(out, style, cx, cy, animOpts);
+    return wrapEyeAnim(out, style, cx, cy, animOpts, r);
   }
   if(style==='round'){
     // Plain glowing round eye — solid disc with a dark pupil. Always gets an
@@ -661,7 +676,7 @@ function starburstEye(cx,cy,r,spikes,eyeColor,eyeGlow,rng,hollow=false,style='st
     // makes the whole eye vanish, since fill alone was the only cue.
     out+=`<circle cx="${cx}" cy="${cy}" r="${r.toFixed(1)}" fill="${eyeColor}" stroke="${ink}" stroke-width="1.2"/>`;
     out+=`<circle cx="${cx}" cy="${cy}" r="${(r*0.32).toFixed(1)}" fill="#0a0a0a"/>`;
-    return wrapEyeAnim(out, style, cx, cy, animOpts);
+    return wrapEyeAnim(out, style, cx, cy, animOpts, r);
   }
   if(style==='hollow_socket'){
     // Hollow eye socket — a dark pit with an ink outline (so its edge is
@@ -672,7 +687,7 @@ function starburstEye(cx,cy,r,spikes,eyeColor,eyeGlow,rng,hollow=false,style='st
     out+=`<ellipse cx="${cx}" cy="${(cy+2).toFixed(1)}" rx="${(r+2).toFixed(1)}" ry="${(r+10).toFixed(1)}" fill="#000" stroke="${ink}" stroke-width="1" opacity="0.9"/>`;
     out+=`<ellipse cx="${cx}" cy="${cy}" rx="${(r-2).toFixed(1)}" ry="${(r+6).toFixed(1)}" fill="#1a1a1a"/>`;
     out+=`<ellipse cx="${(cx-r*0.2).toFixed(1)}" cy="${(cy-r*0.4).toFixed(1)}" rx="${(r*0.3).toFixed(1)}" ry="${(r*0.4).toFixed(1)}" fill="${highlight}" opacity="0.55"/>`;
-    return wrapEyeAnim(out, style, cx, cy, animOpts);
+    return wrapEyeAnim(out, style, cx, cy, animOpts, r);
   }
   // starburst: inner circle + radiating spikes
   const innerR = r*0.38;
@@ -693,7 +708,7 @@ function starburstEye(cx,cy,r,spikes,eyeColor,eyeGlow,rng,hollow=false,style='st
     out+=`<path d="${stard}" fill="${eyeColor}" stroke="none"/>`;
   }
   out+=`<circle cx="${cx}" cy="${cy}" r="${innerR.toFixed(1)}" fill="${eyeColor}"/>`;
-  return wrapEyeAnim(out, style, cx, cy, animOpts);
+  return wrapEyeAnim(out, style, cx, cy, animOpts, r);
 }
 
 // ---------- background pattern ----------
@@ -1888,6 +1903,7 @@ function renderFromTraits(picks, index, seed, opts) {
     const clearR = eyeR * 1.45;
     const sock = (x) => `<ellipse cx="${x}" cy="${eyeY}" rx="${clearR.toFixed(1)}" ry="${(clearR*0.95).toFixed(1)}" fill="${clearingColor}" stroke="${ink}" stroke-width="1.6" opacity="0.92"/>`;
     eyeClearing = sock(eyeL) + sock(eyeR2_pos);
+    if (eyeAnimOpts) { eyeAnimOpts.sockets = { [eyeL]: sock(eyeL), [eyeR2_pos]: sock(eyeR2_pos) }; eyeClearing = ''; }   // animated: drawn inside each eye's blink
   }
   svg+=eyeClearing;
   // brows: centred over each eye, a clear gap above the highest part of the eye (measured per eye style:
@@ -1900,13 +1916,22 @@ function renderFromTraits(picks, index, seed, opts) {
     const bl = animate && expression.id !== 'dead' ? liveBrows(brows, mulberry32((seed??0)*100003+index+4441), mm0.brow) : brows;
     svg += moment === 'gasp' ? '<g>' + momentAnim('translate', '0 0', '0 -7', mAt, 0.7) + bl + '</g>' : bl; }
   const glanceOn = animate && mm0.glance && expression.id !== 'dead';
+  // wink / yawn moments close the lid the same way as the blink (a wipe from the top, never a squash)
+  const momentLid = (m, x, left, cover, len) => {
+    const R = eyeR + 14, id = 'mo' + sid + (left ? 'L' : 'R'), f = (v) => (+v).toFixed(1), y0 = eyeY - R, y1 = y0 + cover * 2 * R;
+    let out = `<clipPath id="${id}"><rect x="${f(x - R - 30)}" y="${f(y0)}" width="${f(2 * R + 60)}" height="${f(2 * R + 40)}">${momentAnim(null, f(y0), f(y1), mAt, len, 'y')}</rect></clipPath><g clip-path="url(#${id})">${m}</g>`;
+    if (cover >= 1) out += `<path d="M${f(x - eyeR * 0.85)},${f(eyeY + 1)} Q${x},${f(eyeY + eyeR * 0.55)} ${f(x + eyeR * 0.85)},${f(eyeY + 1)}" stroke="${faceInk}" stroke-width="2" fill="none" stroke-linecap="round" opacity="0">${momentAnim(null, '0', '1', mAt, len, 'opacity')}</path>`;
+    else out += `<line x1="${f(x - eyeR - 2)}" y1="${f(y1)}" x2="${f(x + eyeR + 2)}" y2="${f(y1)}" stroke="${faceInk}" stroke-width="2" stroke-linecap="round" opacity="0">${momentAnim(null, '0', '1', mAt, len, 'opacity')}</line>`;
+    return out;
+  };
   const eyeEv = (m, x, left) => {
-    if (moment === 'wink' && !left) return `<g transform="translate(${x} ${eyeY})">` + momentAnim('scale', '1 1', '1 0.1', mAt, 0.5) + `<g transform="translate(${-x} ${-eyeY})">${m}</g></g>`;
+    if (moment === 'wink' && !left) return momentLid(m, x, left, 1, 0.5);
     if (moment === 'gasp') return `<g transform="translate(${x} ${eyeY})">` + momentAnim('scale', '1 1', '1.3 1.3', mAt, 0.7) + `<g transform="translate(${-x} ${-eyeY})">${m}</g></g>`;
-    if (moment === 'yawn') return `<g transform="translate(${x} ${eyeY})">` + momentAnim('scale', '1 1', '1 0.35', mAt, 1.1) + `<g transform="translate(${-x} ${-eyeY})">${m}</g></g>`;
+    if (moment === 'yawn') return momentLid(m, x, left, 0.62, 1.1);
     return m;
   };
   if (glanceOn) svg += '<g>' + liveGlance(mm0.glance, moodRng);
+  if (eyeAnimOpts) Object.assign(eyeAnimOpts, { lidInk: faceInk, idp: 'bl' + sid });
   svg+=eyeEv(starburstEye(eyeL,eyeY,eyeR,eyeSpikes,eyeColor.hex,eyeColor.glow,mulberry32((seed??0)*100003+index+10),hollow,eyeStyle.id,faceInk,eyeAnimOpts), eyeL, true);
   svg+=eyeEv(starburstEye(eyeR2_pos,eyeY,eyeR,eyeSpikes,eyeColor.hex,eyeColor.glow,mulberry32((seed??0)*100003+index+11),hollow,eyeStyle.id,faceInk,eyeAnimOpts), eyeR2_pos, false);
   if (glanceOn) svg += '</g>';
