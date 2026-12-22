@@ -624,18 +624,29 @@ function eyeBlink(body, cx, cy, r, animOpts) {
   const one = kind === 'heavy' ? [[0, 0.7], [1, 1], [4, 0.7], [5, rest]] : [[0, 0.5], [1, 1], [3, 0.5], [4, 0]];
   const steps = [[0, rest]].concat(one.map(([k, c]) => [at + k * F, c]));
   if (kind === 'double') one.forEach(([k, c]) => steps.push([at + (k + 7) * F, c]));
-  const cov = steps.map((x) => x[1]), kt = steps.map((x) => (+x[0]).toFixed(4)).join(';'), R = r + 10, f = (v) => (+v).toFixed(1);
+  const cov = steps.map((x) => x[1]), kt = steps.map((x) => (+x[0]).toFixed(4)).join(';');
   const id = (animOpts.idp || 'e') + 'l' + (animOpts.n = (animOpts.n || 0) + 1);
-  const t = `calcMode="discrete" dur="${LOOP_SEC}s" repeatCount="indefinite"`;
-  const edgeOp = cov.map((c) => (c > 0.02 && c < 0.97 ? 1 : 0)).join(';'), shutOp = cov.map((c) => (c >= 0.97 ? 1 : 0)).join(';');
   const ink = animOpts.lidInk || '#e8e8e8';
-  return `<clipPath id="${id}"><rect x="${f(cx - R - 30)}" y="${f(cy - R)}" width="${f(2 * R + 60)}" height="${f(2 * R + 30)}"><animate attributeName="y" values="${cov.map((c) => f(cy - R + c * 2 * R)).join(';')}" keyTimes="${kt}" ${t}/></rect></clipPath>`
-    + `<clipPath id="${id}c"><circle cx="${cx}" cy="${cy}" r="${f(r + 2)}"/></clipPath>`
-    + `<g clip-path="url(#${id})">${body}</g>`
-    + `<g clip-path="url(#${id}c)"><g opacity="0"><animate attributeName="opacity" values="${edgeOp}" keyTimes="${kt}" ${t}/>`
-    + `<line x1="${f(cx - R)}" y1="${f(cy - R)}" x2="${f(cx + R)}" y2="${f(cy - R)}" stroke="${ink}" stroke-width="2" stroke-linecap="round">`
-    + `<animateTransform attributeName="transform" type="translate" values="${cov.map((c) => '0 ' + f(c * 2 * R)).join(';')}" keyTimes="${kt}" ${t}/></line></g></g>`
-    + `<path d="M${f(cx - r * 0.85)},${f(cy + 1)} Q${cx},${f(cy + r * 0.55)} ${f(cx + r * 0.85)},${f(cy + 1)}" stroke="${ink}" stroke-width="2" fill="none" stroke-linecap="round" opacity="0"><animate attributeName="opacity" values="${shutOp}" keyTimes="${kt}" ${t}/></path>`;
+  // Each pose is its own group, switched on and off by opacity. The clips never animate: a page can hold this piece
+  // twice (gallery tile + viewer), url(#id) then finds the first copy's clip, and a moving clip would follow that
+  // copy's clock, so the lid line landed on a wide open eye. A still clip is identical in every copy.
+  const pose = (c, inner) => { const on = cov.map((v) => (v === c ? 1 : 0));
+    return `<g opacity="${on[0]}"><animate attributeName="opacity" values="${on.join(';')}" keyTimes="${kt}" calcMode="discrete" dur="${LOOP_SEC}s" repeatCount="indefinite" data-exact="1"/>${inner}</g>`; };
+  return [...new Set(cov)].map((c) => {
+    if (c <= 0) return pose(c, body);
+    if (c >= 1) return pose(c, shutLid(cx, cy, r, ink));
+    return pose(c, halfLid(body, cx, cy, r, c, ink, id + 'p' + Math.round(c * 100)));
+  }).join('');
+}
+function shutLid(cx, cy, r, ink) {
+  const f = (v) => (+v).toFixed(1);
+  return `<path d="M${f(cx - r * 0.85)},${f(cy + 1)} Q${cx},${f(cy + r * 0.55)} ${f(cx + r * 0.85)},${f(cy + 1)}" stroke="${ink}" stroke-width="2" fill="none" stroke-linecap="round"/>`;
+}
+// the eye with its top part (cover 0..1) hidden by a still clip, and the lid line along the cut
+function halfLid(body, cx, cy, r, cover, ink, id) {
+  const f = (v) => (+v).toFixed(1), R = r + 10, y = cy - R + cover * 2 * R, half = Math.sqrt(Math.max(4, (r + 2) * (r + 2) - (y - cy) * (y - cy)));
+  return `<clipPath id="${id}"><rect x="${f(cx - R - 30)}" y="${f(y)}" width="${f(2 * R + 60)}" height="${f(2 * R + 30)}"/></clipPath><g clip-path="url(#${id})">${body}</g>`
+    + `<line x1="${f(cx - half)}" y1="${f(y)}" x2="${f(cx + half)}" y2="${f(y)}" stroke="${ink}" stroke-width="2" stroke-linecap="round"/>`;
 }
 function wrapEyeAnim(inner, style, cx, cy, animOpts, r) {
   if (!animOpts || !animOpts.animate) return inner;
@@ -1917,13 +1928,9 @@ function renderFromTraits(picks, index, seed, opts) {
     svg += moment === 'gasp' ? '<g>' + momentAnim('translate', '0 0', '0 -7', mAt, 0.7) + bl + '</g>' : bl; }
   const glanceOn = animate && mm0.glance && expression.id !== 'dead';
   // wink / yawn moments close the lid the same way as the blink (a wipe from the top, never a squash)
-  const momentLid = (m, x, left, cover, len) => {
-    const R = eyeR + 14, id = 'mo' + sid + (left ? 'L' : 'R'), f = (v) => (+v).toFixed(1), y0 = eyeY - R, y1 = y0 + cover * 2 * R;
-    let out = `<clipPath id="${id}"><rect x="${f(x - R - 30)}" y="${f(y0)}" width="${f(2 * R + 60)}" height="${f(2 * R + 40)}">${momentAnim(null, f(y0), f(y1), mAt, len, 'y')}</rect></clipPath><g clip-path="url(#${id})">${m}</g>`;
-    if (cover >= 1) out += `<path d="M${f(x - eyeR * 0.85)},${f(eyeY + 1)} Q${x},${f(eyeY + eyeR * 0.55)} ${f(x + eyeR * 0.85)},${f(eyeY + 1)}" stroke="${faceInk}" stroke-width="2" fill="none" stroke-linecap="round" opacity="0">${momentAnim(null, '0', '1', mAt, len, 'opacity')}</path>`;
-    else out += `<line x1="${f(x - eyeR - 2)}" y1="${f(y1)}" x2="${f(x + eyeR + 2)}" y2="${f(y1)}" stroke="${faceInk}" stroke-width="2" stroke-linecap="round" opacity="0">${momentAnim(null, '0', '1', mAt, len, 'opacity')}</line>`;
-    return out;
-  };
+  const momentLid = (m, x, left, cover, len) =>
+    `<g>${momentAnim(null, '1', '0', mAt, len, 'opacity')}${m}</g><g opacity="0">${momentAnim(null, '0', '1', mAt, len, 'opacity')}`
+    + (cover >= 1 ? shutLid(x, eyeY, eyeR, faceInk) : halfLid(m, x, eyeY, eyeR, cover, faceInk, 'mo' + sid + (left ? 'L' : 'R'))) + '</g>';
   const eyeEv = (m, x, left) => {
     if (moment === 'wink' && !left) return momentLid(m, x, left, 1, 0.5);
     if (moment === 'gasp') return `<g transform="translate(${x} ${eyeY})">` + momentAnim('scale', '1 1', '1.3 1.3', mAt, 0.7) + `<g transform="translate(${-x} ${-eyeY})">${m}</g></g>`;
@@ -2082,6 +2089,7 @@ function snapLoops(svg, tempo) {
   var frames = Math.round(LOOP_SEC * STOP_FPS), divs = [];
   for (var n = 1; n <= frames; n++) if (frames % n === 0) divs.push(n);
   return svg.replace(/<(animate|animateTransform)\b([^>]*?)\/>/g, function (whole, tag, at) {
+    if (/data-exact=/.test(at)) return whole.replace(' data-exact="1"', '');   // blinks are already exact frames: mood tempo must not squeeze them
     if (!/repeatCount="indefinite"/.test(at)) return whole;
     var dm = at.match(/\bdur="([\d.]+)s"/); if (!dm) return whole;
     var d = parseFloat(dm[1]) * (tempo || 1), want = LOOP_SEC / d, best = 1;
