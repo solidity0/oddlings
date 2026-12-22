@@ -867,10 +867,12 @@ function hairMarkup(style,cx,cy,headRx,headRy,ink,rng,edge) {
     const tipY=cy+headRy*(0.45+rng()*0.2);
     for(const s of [-1,1]) for(let j=0;j<per;j++){
       const off=1.2-(j/(per-1))*0.8+(rng()-0.5)*0.06;          // temple (j=0) up to near the crown
-      const [bx,by]=rootAt(-Math.PI/2+s*off,0.95,2);
+      // rooted inside the scalp, then hugging the skull (via a point on the outline lower down) before it drops,
+      // so each dread grows out of the head instead of sitting on it
+      const [bx,by]=rootAt(-Math.PI/2+s*off,0.8,11+j*2), [hx,hy]=rootAt(-Math.PI/2+s*Math.min(1.45,off+0.3),1.02,-4);
       const w=6+rng()*1.5, ex=cx+s*(wide+5+j*(w+4)), ty=tipY+(rng()-0.5)*6;
-      const qx=ex+s*3, qy=by+(ty-by)*0.12;
-      const P=(t)=>[(1-t)*(1-t)*bx+2*(1-t)*t*qx+t*t*ex,(1-t)*(1-t)*by+2*(1-t)*t*qy+t*t*ty];
+      const qx=ex+s*3, qy=hy+(ty-hy)*0.3;
+      const P=(t)=>{ const u=1-t; return [u*u*u*bx+3*u*u*t*hx+3*u*t*t*qx+t*t*t*ex, u*u*u*by+3*u*u*t*hy+3*u*t*t*qy+t*t*t*ty]; };
       // walk the centre line, laying a prolate-cycloid coil along it
       const pts=[]; let prev=P(0), dist=0; const r=w/2, pitch=r*1.5, ph=rng()*6.28;
       for(let k=0;k<=160;k++){ const t=k/160, c=P(t), n2=P(Math.min(1,t+0.005)), p2=P(Math.max(0,t-0.005));
@@ -878,7 +880,7 @@ function hairMarkup(style,cx,cy,headRx,headRy,ink,rng,edge) {
         let tx=n2[0]-p2[0], tyy=n2[1]-p2[1]; const L=Math.hypot(tx,tyy)||1; tx/=L; tyy/=L;
         const phi=ph+dist/pitch*2*Math.PI, f=-r*0.85*Math.sin(phi), q=r*Math.cos(phi);
         pts.push((c[0]+tx*f-tyy*q).toFixed(1)+','+(c[1]+tyy*f+tx*q).toFixed(1)); }
-      out+=`<path d="M${bx.toFixed(1)},${by.toFixed(1)} Q${qx.toFixed(1)},${qy.toFixed(1)} ${ex.toFixed(1)},${ty.toFixed(1)}" stroke="${ink}" stroke-width="${(w*0.7).toFixed(1)}" fill="none" stroke-linecap="round" opacity="0.4"/>`
+      out+=`<path d="M${bx.toFixed(1)},${by.toFixed(1)} C${hx.toFixed(1)},${hy.toFixed(1)} ${qx.toFixed(1)},${qy.toFixed(1)} ${ex.toFixed(1)},${ty.toFixed(1)}" stroke="${ink}" stroke-width="${(w*0.7).toFixed(1)}" fill="none" stroke-linecap="round" opacity="0.4"/>`
         +`<path data-join="1" d="M${pts.join(' L')}" stroke="${ink}" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`;
     }
   } else if(style==='bush'){
