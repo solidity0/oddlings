@@ -859,22 +859,27 @@ function hairMarkup(style,cx,cy,headRx,headRy,ink,rng,edge) {
       out+=`<path d="${roughLine(cx+Math.cos(a)*(headRx-4),cy+Math.sin(a)*(headRy-4),cx+Math.cos(a)*r,cy+Math.sin(a)*r-8,rng,4)}" stroke="${ink}" stroke-width="1.2" fill="none"/>`;
     }
   } else if(style==='dreads'){
-    // dreads hang like real hair: rooted along the upper outline on both sides of the crown, they fall
-    // down OUTSIDE the face (never across the eyes or mouth), each a soft curve that ends beside the jaw
-    const count=6+Math.floor(rng()*4);
+    // dreads hang like real hair: rooted along the upper outline either side of the crown, each in its own lane
+    // down the outside of the head (never across the face, never piled on another), tips level, and each one a
+    // tight coil (a looped rope line over a soft body) rather than a straight stroke
+    const per=3+Math.floor(rng()*2);   // per side
     let wide=headRx; if(edge) for(let k=0;k<=24;k++){ const ang=-Math.PI/2+k/24*Math.PI; wide=Math.max(wide,Math.abs(Math.cos(ang))*edge(ang)); }
-    for(let i=0;i<count;i++){
-      const s=i%2?1:-1, j=Math.floor(i/2), per=Math.ceil(count/2);
-      const ang=-Math.PI/2+s*(0.32+(j/Math.max(1,per-1))*0.78)+(rng()-0.5)*0.08;   // from near the crown down to the temple
-      const [bx,by]=rootAt(ang,0.95,2);
-      const len=70+rng()*55, w=4.5+rng()*2.5;
-      const ox=cx+s*(wide+6+j*5+rng()*6);                     // each strand a little further out than the one above it
-      const qx=ox+s*(4+rng()*6), qy=by+len*0.35;
-      const tx=ox+s*(6+rng()*14), ty=Math.min(by+len, cy+headRy*0.95);
-      const at=(t)=>[(1-t)*(1-t)*bx+2*(1-t)*t*qx+t*t*tx,(1-t)*(1-t)*by+2*(1-t)*t*qy+t*t*ty];
-      const marks=[];
-      for(let m=1;m<4;m++){ const [mx,my]=at(0.3+m*0.17); marks.push(`<path d="${roughLine(mx-w*0.45,my,mx+w*0.45,my,rng,0.5)}" stroke="${ink}" stroke-width="0.6" fill="none" opacity="0.5"/>`); }
-      out+=`<path d="M${bx.toFixed(1)},${by.toFixed(1)} Q${qx.toFixed(1)},${qy.toFixed(1)} ${tx.toFixed(1)},${ty.toFixed(1)}" stroke="${ink}" stroke-width="${w.toFixed(1)}" fill="none" stroke-linecap="round"/>`+marks.join('');
+    const tipY=cy+headRy*(0.45+rng()*0.2);
+    for(const s of [-1,1]) for(let j=0;j<per;j++){
+      const off=1.2-(j/(per-1))*0.8+(rng()-0.5)*0.06;          // temple (j=0) up to near the crown
+      const [bx,by]=rootAt(-Math.PI/2+s*off,0.95,2);
+      const w=6+rng()*1.5, ex=cx+s*(wide+5+j*(w+4)), ty=tipY+(rng()-0.5)*6;
+      const qx=ex+s*3, qy=by+(ty-by)*0.12;
+      const P=(t)=>[(1-t)*(1-t)*bx+2*(1-t)*t*qx+t*t*ex,(1-t)*(1-t)*by+2*(1-t)*t*qy+t*t*ty];
+      // walk the centre line, laying a prolate-cycloid coil along it
+      const pts=[]; let prev=P(0), dist=0; const r=w/2, pitch=r*1.5, ph=rng()*6.28;
+      for(let k=0;k<=160;k++){ const t=k/160, c=P(t), n2=P(Math.min(1,t+0.005)), p2=P(Math.max(0,t-0.005));
+        dist+=Math.hypot(c[0]-prev[0],c[1]-prev[1]); prev=c;
+        let tx=n2[0]-p2[0], tyy=n2[1]-p2[1]; const L=Math.hypot(tx,tyy)||1; tx/=L; tyy/=L;
+        const phi=ph+dist/pitch*2*Math.PI, f=-r*0.85*Math.sin(phi), q=r*Math.cos(phi);
+        pts.push((c[0]+tx*f-tyy*q).toFixed(1)+','+(c[1]+tyy*f+tx*q).toFixed(1)); }
+      out+=`<path d="M${bx.toFixed(1)},${by.toFixed(1)} Q${qx.toFixed(1)},${qy.toFixed(1)} ${ex.toFixed(1)},${ty.toFixed(1)}" stroke="${ink}" stroke-width="${(w*0.7).toFixed(1)}" fill="none" stroke-linecap="round" opacity="0.4"/>`
+        +`<path data-join="1" d="M${pts.join(' L')}" stroke="${ink}" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`;
     }
   } else if(style==='bush'){
     for(let i=0;i<22;i++){
@@ -1218,7 +1223,7 @@ function liveHair(markup, id, cx, cy, headRx, headRy, seed) {
   });
   if (!els.length) return markup;
   const strands = [];
-  for (const el of els) { if ((/^<path\b/.test(el) && !/ opacity="0\.5"/.test(el)) || !strands.length) strands.push([el]); else strands[strands.length - 1].push(el); }
+  for (const el of els) { if ((/^<path\b/.test(el) && !/ data-join=/.test(el)) || !strands.length) strands.push([el]); else strands[strands.length - 1].push(el); }
   return strands.map((g) => {
     const m = / d="M ?(-?[\d.]+)[ ,](-?[\d.]+)/.exec(g[0]);
     if (!m) return g.join('');
