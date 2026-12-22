@@ -642,11 +642,11 @@ function shutLid(cx, cy, r, ink) {
   const f = (v) => (+v).toFixed(1);
   return `<path d="M${f(cx - r * 0.85)},${f(cy + 1)} Q${cx},${f(cy + r * 0.55)} ${f(cx + r * 0.85)},${f(cy + 1)}" stroke="${ink}" stroke-width="2" fill="none" stroke-linecap="round"/>`;
 }
-// the eye with its top part (cover 0..1) hidden by a still clip, and the lid line along the cut
+// the eye with its top part (cover 0..1) hidden by a still clip with a softly arched edge. No line along the edge:
+// sleepy pieces rest like this, and a drawn line there read as a second pair of brows.
 function halfLid(body, cx, cy, r, cover, ink, id) {
-  const f = (v) => (+v).toFixed(1), R = r + 10, y = cy - R + cover * 2 * R, half = Math.sqrt(Math.max(4, (r + 2) * (r + 2) - (y - cy) * (y - cy)));
-  return `<clipPath id="${id}"><rect x="${f(cx - R - 30)}" y="${f(y)}" width="${f(2 * R + 60)}" height="${f(2 * R + 30)}"/></clipPath><g clip-path="url(#${id})">${body}</g>`
-    + `<line x1="${f(cx - half)}" y1="${f(y)}" x2="${f(cx + half)}" y2="${f(y)}" stroke="${ink}" stroke-width="2" stroke-linecap="round"/>`;
+  const f = (v) => (+v).toFixed(1), R = r + 10, y = cy - R + cover * 2 * R, x0 = cx - R, x1 = cx + R, d = r * 0.3;
+  return `<clipPath id="${id}"><path d="M${f(x0)},${f(y + d)} Q${f(cx)},${f(y - d)} ${f(x1)},${f(y + d)} V${f(cy + R + 30)} H${f(x0)} Z"/></clipPath><g clip-path="url(#${id})">${body}</g>`;
 }
 function wrapEyeAnim(inner, style, cx, cy, animOpts, r) {
   if (!animOpts || !animOpts.animate) return inner;
