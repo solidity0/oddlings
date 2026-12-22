@@ -1354,7 +1354,8 @@ function mouthMarkup(style,cx,cy,ink,rng) {
 function headFillMarkup(style,headPath,cx,cy,headRx,headRy,ink,rng) {
   if(style==='outline') return '';
   let out='';
-  const clipId='hf_'+Math.abs((cx*cy+headRx)|0);
+  let hk=5381; for (let i=0;i<headPath.length;i++) hk=((hk*33)^headPath.charCodeAt(i))>>>0;
+  const clipId='hf_'+hk.toString(36);   // named after this exact head: a name shared by many pieces made a gallery clip one face's shading to another's outline
   out+=`<clipPath id="${clipId}"><path d="${headPath}"/></clipPath>`;
   out+=`<g clip-path="url(#${clipId})">`;
   // Fixed key-light convention: light sits above-left of the head, so shading
