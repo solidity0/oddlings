@@ -1205,10 +1205,7 @@ function liveFlick(markup, x, y, amp, r) {
 }
 function liveHair(markup, id, cx, cy, headRx, headRy, seed) {
   if (!markup || id === 'none') return markup;
-  if (/^horns/.test(id)) { // horns: each one twitches stiffly about its base
-    const r = mulberry32(seed);
-    return (markup.match(/<path\b[^>]*\/>/g) || [markup]).map((h) => { const m = / d="M ?(-?[\d.]+)[ ,](-?[\d.]+)/.exec(h); return m ? liveFlick(h, +m[1], +m[2], 4, r) : h; }).join('');
-  }
+  if (/^horns/.test(id)) return markup; // horns are bone: they hold still and only move with the head
   const r = mulberry32(seed), t = (v) => (+v).toFixed(2), sp = '0.45 0 0.55 1';
   const AMP = { tentacles: [6, 10], long_wild: [3, 5.5], dreads: [3, 5.5], bush: [2, 3.5], short_messy: [3, 5], spiky: [2.5, 4.5], bandana: [1.5, 3] }[id] || [2, 4];
   // split into top-level elements; a path starts a strand, anything else (suckers, beads) joins the strand before it
