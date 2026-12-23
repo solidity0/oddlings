@@ -1982,9 +1982,9 @@ function renderFromTraits(picks, index, seed, opts) {
     const open = to + (animate ? hm.open : ''), close = (animate ? hm.close : '') + (to ? '</g>' : '');
     if (open) svg = svg.slice(0, headShadowStart) + open + svg.slice(headShadowStart, headShadowEnd) + close + svg.slice(headShadowEnd, headMark) + open + svg.slice(headMark) + close; }
   svg+='</g>';
-  // gilded (1/1 only): every line of the figure is drawn in gold ink instead of black/white
+  // gilded (1/1 only): every line of the figure is drawn in gold ink, or deep bronze on light backgrounds where gold goes muddy
   if (auraId === 'gilded') {
-    const gold = lightBg ? '#a87908' : '#e3bd55', goldFace = darkHead ? '#e3bd55' : gold;
+    const gold = lightBg ? '#5c3d0a' : '#e3bd55', goldFace = darkHead ? '#e3bd55' : gold;
     let fig = svg.slice(figStart);
     for (const c of new Set([ink, faceInk])) fig = fig.split(`"${c}"`).join(`"${c === faceInk && c !== ink ? goldFace : gold}"`);
     svg = svg.slice(0, figStart) + fig;
