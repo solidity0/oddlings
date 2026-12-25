@@ -1823,9 +1823,9 @@ function renderFromTraits(picks, index, seed, opts) {
     // separately, over it)
     svg+=`<clipPath id="cl${sid}"><path d="${bust}"/></clipPath>`;
     svg+=`<clipPath id="bw${sid}"><path d="${bust}"/><path d="${neck}"/></clipPath><g clip-path="url(#bw${sid})">`
-       + `<ellipse cx="${(cx+Wb*0.75).toFixed(1)}" cy="${(sy+90).toFixed(1)}" rx="${(Wb*1.0).toFixed(1)}" ry="130" fill="${shade}" opacity="${lightBg?shadeOp(0.16):0.45}"/>`
-       + `<ellipse cx="${(cx-Wb*0.45).toFixed(1)}" cy="${(sy+22).toFixed(1)}" rx="${(Wb*0.55).toFixed(1)}" ry="34" fill="#ffffff" opacity="${lightBg?0.4:0.06}"/>`
-       + `<rect x="${(cx-nw-4).toFixed(1)}" y="${(neckY-8-neckLift).toFixed(1)}" width="${(nw*2+8).toFixed(1)}" height="${(sy-neckY+8+neckLift).toFixed(1)}" fill="${shade}" opacity="${lightBg?0.12:0.3}"/></g>`;
+       + `<linearGradient id="nk${sid}"><stop offset="0" stop-color="${shade}" stop-opacity="0.25"/><stop offset="0.3" stop-color="${shade}" stop-opacity="0.08"/><stop offset="1" stop-color="${shade}" stop-opacity="0.6"/></linearGradient><path d="${neck}" fill="${skin}"/><path d="${neck}" fill="url(#nk${sid})"/>`   // the neck goes in first, so the shoulders cover its base
+       + `<path d="${bust}" fill="${skin}"/>`
+       + roundForm(bust, 'fb'+sid, { shade, accent, light: lightBg ? 0.7 : 0.16, rim: lightBg ? 0.35 : 0.5, k: lightBg ? 0.8 : 1, body: true }) + '</g>';
     svg+=`<path d="${bust}" fill="none" stroke="${ink}" stroke-width="${sw}" stroke-linejoin="round" opacity="0.9"/>`;
   }
   { const nw = Math.max(12, headRx * 0.2), ny = cy + bodyRy - 12 - neckLift, sy = cy + bodyRy + 22, f = (v) => v.toFixed(1), yl = shoulderAt(cx-nw-2) ?? sy, yr = shoulderAt(cx+nw+2) ?? sy;   // they stop on the shoulder line
@@ -1842,7 +1842,11 @@ function renderFromTraits(picks, index, seed, opts) {
   if (/^scarf/.test(clothing.id)) {
     const neckY = cy + bodyRy - 4, sy = neckY + 26, Wb = buildDims(picks.build ? picks.build.id : 'soft', headRx).Wb, nw = Math.max(12, headRx * 0.2);
     const wrap = picks.scarfStyle && picks.scarfStyle.id === 'long_wrap';
+    const scarfAt = svg.length;
     svg += (wrap ? scarfWrapMarkup : scarfMarkup)(cx, neckY, sy, nw, Wb, ink, mulberry32((seed??0)*100003+index+59), clothing.id.endsWith('_classic'), picks.scarfColor && picks.scarfColor.hex, animate);
+    // the scarf rounds the neck: its own colour, lighter on the lit side and deeper on the shadow side
+    { const hx = picks.scarfColor && picks.scarfColor.hex;
+      if (hx) svg = svg.slice(0, scarfAt) + `<linearGradient id="sf${sid}" gradientUnits="userSpaceOnUse" x1="${(cx-nw*2.4).toFixed(1)}" y1="${neckY.toFixed(1)}" x2="${(cx+nw*2.6).toFixed(1)}" y2="${(neckY+46).toFixed(1)}"><stop offset="0" stop-color="${shadeColor(hx,22)}"/><stop offset="0.4" stop-color="${hx}"/><stop offset="1" stop-color="${shadeColor(hx,-52)}"/></linearGradient>` + svg.slice(scarfAt).split(`fill="${hx}"`).join(`fill="url(#sf${sid})"`); }
   }
   // accent rim light (only the outer edge shows: the head base fill covers the inner half)
   const headMark = svg.length; // live: everything from here to the accessories moves with the head
@@ -1862,7 +1866,9 @@ function renderFromTraits(picks, index, seed, opts) {
       const ex = headXAt(headPath, ey, cx, side) ?? (cx + side * headRx), o = side, earAt = svg.length;
       const d = roughPath([[ex - o*14, ey - 18], [ex + o*10, ey - 26], [ex + o*30, ey - 44 + rj(er, 4)], [ex + o*16, ey - 6], [ex + o*6, ey + 16], [ex - o*12, ey + 14]], er, 1.2);
       svg += `<path d="${d}" fill="none" stroke="${accent}" stroke-width="${(sw*3.2).toFixed(1)}" stroke-linejoin="round" opacity="0.75" transform="translate(-3.5 -2.5)"/>`;
-      svg += `<path d="${d}" fill="${headSkin}" stroke="${ink}" stroke-width="${sw}" stroke-linejoin="round"/>`;
+      { const es = darkHead || !lightBg ? '#000' : (toneShade || '#2b241d'), n = side < 0 ? 'l' : 'r';   // hollow toward the head; the far ear sits in shadow
+        svg += `<linearGradient id="er${n}${sid}" x1="${side < 0 ? 0 : 1}" y1="0" x2="${side < 0 ? 1 : 0}" y2="1"><stop offset="0.15" stop-color="${es}" stop-opacity="${side < 0 ? 0 : 0.12}"/><stop offset="1" stop-color="${es}" stop-opacity="${side < 0 ? 0.4 : 0.55}"/></linearGradient>`
+          + `<path d="${d}" fill="${headSkin}"/><path d="${d}" fill="url(#er${n}${sid})" stroke="${ink}" stroke-width="${sw}" stroke-linejoin="round"/>`; }
       const inner = `M${(ex + o*4).toFixed(1)},${(ey + 8).toFixed(1)} Q${(ex + o*16).toFixed(1)},${(ey - 8).toFixed(1)} ${(ex + o*20).toFixed(1)},${(ey - 30).toFixed(1)}`;
       svg += `<path d="${inner}" stroke="${darkHead && !isDark ? '#e6e0d2' : ink}" stroke-width="${(sw*0.7).toFixed(1)}" fill="none" opacity="0.7"/>`;
       if (animate) svg = svg.slice(0, earAt) + lagWrap(liveFlick(svg.slice(earAt), ex, ey + 10, 9, flick), 0.9);
@@ -1883,10 +1889,11 @@ function renderFromTraits(picks, index, seed, opts) {
   svg+=`<path d="${headPath}" fill="none" stroke="${accent}" stroke-width="${(sw*3.2).toFixed(1)}" stroke-linejoin="round" opacity="0.75" transform="translate(-3.5 -2.5)"/>`;
   svg+=`<path d="${headPath}" fill="${lightBg?(toneSkin||'#FBF7EF'):'#151515'}"/>`;
   svg+=headFillMarkup(headFill.id, headPath, cx, cy, headRx, headRy, ink, mulberry32((seed??0)*100003+index+6));
-  // ink-wash form shading: shadow on the lower-right, soft highlight upper-left (clipped to the head)
+  // rounded form shading that follows the head's own outline, and a small shadow cast by the nose
+  const headForm = (id, light) => roundForm(headPath, id + sid, { shade: lightBg ? (toneShade || '#2b241d') : '#000', accent, light, rim: darkHead || !lightBg ? 0.5 : 0.35 });
   svg+=`<clipPath id="hw${sid}"><path d="${headPath}"/></clipPath><g clip-path="url(#hw${sid})">`
-     + `<ellipse cx="${(cx+headRx*0.62).toFixed(1)}" cy="${(cy+headRy*0.5).toFixed(1)}" rx="${(headRx*1.05).toFixed(1)}" ry="${(headRy*1.0).toFixed(1)}" fill="${lightBg?(toneShade||'#2b241d'):'#000'}" opacity="${lightBg?shadeOp(0.15):0.4}"/>`
-     + `<ellipse cx="${(cx-headRx*0.38).toFixed(1)}" cy="${(cy-headRy*0.42).toFixed(1)}" rx="${(headRx*0.5).toFixed(1)}" ry="${(headRy*0.36).toFixed(1)}" fill="#ffffff" opacity="${headFill.id==='ink_black'?0:(lightBg?0.45:0.07)}"/></g>`; // no highlight disc on ink-black heads (it read as a stray light patch)
+     + headForm('fh', darkHead || !lightBg ? 0.2 : 0.85)
+     + `<path d="M${cx+1},${cy+4} L${cx+17},${cy+33} Q${cx+6},${cy+38} ${cx-3},${cy+31} Z" fill="${lightBg?(toneShade||'#2b241d'):'#000'}" opacity="0.16"/></g>`;
   if (auraId === 'cosmic') {
     // the head is a window onto a night sky: deep ink, a scatter of stars, a few accent sparkles
     const gc = mulberry32((seed??0)*100003+index+709); let d = '';
@@ -1894,7 +1901,7 @@ function renderFromTraits(picks, index, seed, opts) {
     let sp = ''; for (let i = 0; i < 4; i++) sp += sparkMark(cx + (gc()-0.5)*headRx*1.5, cy - headRy*0.2 + (gc()-0.5)*headRy*1.4, 2.5 + gc()*3, i % 2 ? spot : '#f1ebdf', 'none', gc());
     svg += `<g clip-path="url(#hw${sid})"><rect x="${cx-headRx*1.3}" y="${cy-headRy*1.3}" width="${headRx*2.6}" height="${headRy*2.6}" fill="#0b0a1c" opacity="0.94"/>`
          // (no tinted nebula oval: it read as a coloured stain on the lower face)
-         + `<path d="${d}" fill="#f1ebdf" opacity="0.8"/>${sp}</g>`;
+         + `<path d="${d}" fill="#f1ebdf" opacity="0.8"/>${sp}${headForm('fc', 0.2)}</g>`;
   }
   svg+=`<path d="${headPath}" fill="none" stroke="${ink}" stroke-width="${sw}" stroke-linejoin="round"/>`;
   // abstract shard heads: an inked dot at every joint, like the facets are pinned together
@@ -1998,6 +2005,17 @@ function renderFromTraits(picks, index, seed, opts) {
   if (animate) svg = stopMotionAnims(snapLoops(svg, mm0.tempo));   // clean 6 s loops, mood tempo, then v3 polish: every tween becomes held, frame-snapped poses
   svg+='</svg>';
   return svg;
+}
+
+// rounded form shading, lit from the upper left: one gradient fill per shape (no filters, no stacked layers,
+// so it stays smooth on wide pale heads and cheap to animate) plus a thin accent bounce light on the shadow edge
+function roundForm(path, id, o) {
+  const st = (at, c, op) => `<stop offset="${at}" stop-color="${c}" stop-opacity="${op}"/>`;
+  const geo = o.body ? 'cx="0.3" cy="0.2" r="0.85"' : 'cx="0.34" cy="0.27" r="0.84"';
+  const k = o.k ?? 1, deep = [0.1, 0.27, 0.48, 0.66].map((v) => (v * k).toFixed(2));
+  return `<radialGradient id="${id}" ${geo}>` + st(0, '#fff', o.light) + st(0.42, '#fff', 0) + st(0.42, o.shade, 0) + st(0.58, o.shade, deep[0]) + st(0.72, o.shade, deep[1]) + st(0.87, o.shade, deep[2]) + st(1, o.shade, deep[3]) + '</radialGradient>'
+    + `<linearGradient id="${id}r" x1="0.4" y1="0.4" x2="1" y2="1">` + st(0.35, o.accent, 0) + st(0.8, o.accent, 1) + '</linearGradient>'
+    + `<path d="${path}" fill="url(#${id})"/><path d="${path}" fill="none" stroke="url(#${id}r)" stroke-width="9" opacity="${o.rim}"/>`;
 }
 
 // ---------- main composer ----------
