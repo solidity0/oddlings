@@ -891,18 +891,32 @@ function hairMarkup(style,cx,cy,headRx,headRy,ink,rng,edge,ears) {
       if (!onEar(cy+Math.sin(a)*r1)) out+=one;
     }
   } else if(style==='long_wild'){
-    [[-1,1],[1,1]].forEach(([side])=>{
-      for(let i=0;i<4;i++){
-        const startY=cy-headRy*0.4+i*20, rx2=sideX(startY,side,3);   // each strand leaves the real edge of the head
-        const endX=rx2+side*(30+rng()*30), endY=startY+80+rng()*60;
-        out+=`<path d="M${rx2.toFixed(1)},${startY.toFixed(1)} Q${(rx2+side*(20+rng()*20)).toFixed(1)},${(startY+40+rng()*20).toFixed(1)} ${endX.toFixed(1)},${endY.toFixed(1)}" stroke="${ink}" stroke-width="${(1+rng()*0.8).toFixed(1)}" fill="none"/>`;
+    // long loose hair: tapered locks drawn BEHIND the head, rooted under the scalp. Each follows the crown round to
+    // the temple, then falls past the side of the head in its own lane, wavy, to a fine tip at its own length
+    const lightInk=hexLuma(ink)>140, body=lightInk?'#17171a':ink;   // on dark scenes: dark hair drawn in light ink, like the rest of the figure (solid white read as a wig)
+    const E=(a)=>(edge&&edge(a))||Math.hypot(Math.cos(a)*headRx,Math.sin(a)*headRy);
+    const lock=(spine,w,lines)=>{   // spine -> smooth tapered shape, plus fine strand lines along it
+      const P=[]; for(let k=0;k<spine.length-1;k++){ const p0=spine[Math.max(0,k-1)],p1=spine[k],p2=spine[k+1],p3=spine[Math.min(spine.length-1,k+2)];
+        for(let q=0;q<3;q++){ const t=q/3,c=(n)=>0.5*(2*p1[n]+(p2[n]-p0[n])*t+(2*p0[n]-5*p1[n]+4*p2[n]-p3[n])*t*t+(3*p1[n]-p0[n]-3*p2[n]+p3[n])*t*t*t); P.push([c(0),c(1)]); } }
+      P.push(spine[spine.length-1]);
+      const n=P.length-1, at=(k,off)=>{ const a=P[Math.max(0,k-1)],b=P[Math.min(n,k+1)],L=Math.hypot(b[0]-a[0],b[1]-a[1])||1,t=k/n,h=w/2*(t<0.12?0.45+t*4.6:t<0.55?1:Math.pow(1-(t-0.55)/0.45,0.8));
+        return (P[k][0]-(b[1]-a[1])/L*h*off).toFixed(1)+','+(P[k][1]+(b[0]-a[0])/L*h*off).toFixed(1); };
+      const l=[],r=[]; for(let k=0;k<=n;k++){ l.push(at(k,1)); r.push(at(k,-1)); }
+      let m='<path d="M'+l.join(' L')+' L'+r.reverse().join(' L')+' Z" fill="'+body+'" stroke="'+ink+'" stroke-width="'+(lightInk?0.9:0.6)+'"'+(lightInk?' stroke-opacity="0.85"':'')+' stroke-linejoin="round"/>';
+      const d=(lightInk?[]:lines).map(([off,t0,t1])=>{ const q=[]; for(let k=Math.round(n*t0);k<=Math.round(n*t1);k++) q.push(at(k,off)); return 'M'+q.join(' L'); }).join(' ');
+      return m+(d?'<path data-join="1" d="'+d+'" stroke="#ffffff" stroke-width="0.8" fill="none" opacity="0.4" stroke-linecap="round"/>':'');
+    };
+    const per=lightInk?5:7, len=headRy*(1.02+rng()*0.22), lean=(rng()-0.5)*0.12;
+    for(const s of [-1,1]){
+      let wide=0; for(let k=0;k<=12;k++){ const a=-Math.PI/2+s*(0.9+k/12*1.3); wide=Math.max(wide,Math.abs(Math.cos(a))*E(a)); }
+      for(let j=0;j<per+2;j++){                                       // j=0 starts at the parting and falls outermost; the last two are thin loose strands over the top
+        const fly=j>=per, lane=fly?7.6+(j-per)*1.1:(per-1-j)*6/(per-1), a0=fly?lean+s*(0.12+rng()*0.5):lean+s*(-0.05+j*1.26/per+(rng()-0.5)*0.04), a1=s*1.42, sp=[];
+        // close to the scalp where it starts, pushed outward as the locks beneath it join in
+        for(let k=0;k<=7;k++){ const u=k/7, a=-Math.PI/2+a0+(a1-a0)*u, rr=E(a)+(k===0?-9:3.5+lane*2.3*Math.min(1,u*1.25)); sp.push([cx+Math.cos(a)*rr,cy+Math.sin(a)*rr]); }
+        const [sx,sy]=sp[sp.length-1], fx=cx+s*(wide+4+lane*4.6+rng()*2), ty=cy+len+(rng()-0.5)*34-(lane>=6?14:0), ph=rng()*6.28, am=1.6+rng()*2.2, flick=s*(3+rng()*(fly?16:11));
+        for(let k=1;k<=6;k++){ const u=k/6, e=1-Math.pow(1-u,2.2); sp.push([sx+(fx-sx)*e+Math.sin(ph+u*6.6)*am*u*1.4+flick*u*u*u,sy+(ty-sy)*u]); }
+        out+=fly?lock(sp,2.4,[]):lock(sp,(lightInk?12:8.5)+rng()*2.5,[[-0.35,0.12,0.72+rng()*0.14],[0.45,0.3+rng()*0.15,0.86]]);
       }
-    });
-    // top mass
-    for(let i=0;i<10;i++){
-      const a=-Math.PI+(i/9)*Math.PI;
-      const [x1,y1]=rootAt(a,0.95,3), [x2,y2]=rootAt(a,1.15,-(10+rng()*14));   // from the edge outward (they used to lie on the forehead)
-      if (!onEar(y1)) out+=`<path d="${roughLine(x1,y1,x2,y2-3,rng,3)}" stroke="${ink}" stroke-width="1.2" fill="none"/>`;
     }
   } else if(style==='dreads'){
     // relaxed dreads: heavy rope locs drawn BEHIND the head (the head's fill hides their roots, so they grow from
@@ -910,7 +924,7 @@ function hairMarkup(style,cx,cy,headRx,headRy,ink,rng,edge,ears) {
     // with a slight sway, twist marks across it, and tips roughly level
     const per=3+Math.floor(rng()*2);
     const lightInk=(()=>{ const n=parseInt((ink||'#000').slice(1),16); return (0.299*(n>>16)+0.587*((n>>8)&255)+0.114*(n&255))>140; })();
-    const tw=lightInk?'#000000':'#ffffff', two=lightInk?0.38:0.45;
+    const tw=lightInk?ink:'#ffffff', two=lightInk?0.7:0.45;
     let wide=headRx; if(edge) for(let k=0;k<=24;k++){ const ang=-Math.PI/2+k/24*Math.PI; wide=Math.max(wide,Math.abs(Math.cos(ang))*edge(ang)); }
     const tipY=cy+headRy*(0.85+rng()*0.2);
     for(const s of [-1,1]) for(let j=0;j<per;j++){
@@ -931,6 +945,7 @@ function hairMarkup(style,cx,cy,headRx,headRy,ink,rng,edge,ears) {
         if(dist>=nextMark && t<0.97){ nextMark+=8+rng()*3; const hw=w*0.42;
           tm.push(`M${(x-tyy*hw-tx*2).toFixed(1)},${(y+tx*hw-tyy*2).toFixed(1)} L${(x+tyy*hw+tx*2).toFixed(1)},${(y-tx*hw+tyy*2).toFixed(1)}`); } }
       out+=`<path d="M${pts.join(' L')}" stroke="${ink}" stroke-width="${w.toFixed(1)}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`
+        +(lightInk?`<path data-join="1" d="M${pts.join(' L')}" stroke="#17171a" stroke-width="${(w-2.2).toFixed(1)}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`:'')   // dark scenes: a dark loc with a light ink outline
         +(tm.length?`<path data-join="1" d="${tm.join(' ')}" stroke="${tw}" stroke-width="1.1" fill="none" opacity="${two}" stroke-linecap="round"/>`:'');
     }
   } else if(style==='bush'){
@@ -1268,7 +1283,7 @@ function liveHair(markup, id, cx, cy, headRx, headRy, seed) {
   if (/^(horns|bandana)/.test(id)) return markup; // a bandana is tied on, and horns are bone: they hold still and only move with the head
   const r = mulberry32(seed), t = (v) => (+v).toFixed(2), sp = '0.45 0 0.55 1';
   // each strand swings on its own, big enough to read through the stop-motion steps and out of step with the head
-  const AMP = { tentacles: [8, 12], long_wild: [6, 9], dreads: [3, 5.5], bush: [3, 5], short_messy: [4, 7], spiky: [3, 5], bandana: [2, 4] }[id] || [3, 6];
+  const AMP = { tentacles: [8, 12], long_wild: [1.6, 3.4], dreads: [3, 5.5], bush: [3, 5], short_messy: [4, 7], spiky: [3, 5], bandana: [2, 4] }[id] || [3, 6];
   // split into top-level elements; a path starts a strand, anything else (suckers, beads) joins the strand before it
   const els = []; let depth = 0, from = 0;
   markup.replace(/<(\/?)(\w+)[^>]*?(\/?)>/g, (tag, close, name, self, at) => {
