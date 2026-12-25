@@ -865,7 +865,7 @@ function headEdgeFn(P, cx, cy) {
     return best; };
   return edge;
 }
-// Horns, bush and short messy hair come in two cuts, about half each: the original (plain points, thin strings) and
+// Horns, bush, short messy hair and tentacles come in two cuts, about half each: the original (plain points, thin strings) and
 // the fuller redrawn one. The first random draw picks the cut and is then used as usual, so an original is exactly the
 // shape it always was
 const originalCut = (first) => (first * 997) % 1 >= 0.5;
@@ -1004,6 +1004,28 @@ function hairMarkup(style,cx,cy,headRx,headRy,ink,rand,edge,ears) {
       let d=''; for(const t of [0.24,0.4,0.55,0.68]){ const a=Q([x1,y1],k1,[tx,ty],t), b=Q([x2,y2],k2,[tx,ty],t); d+=`M${pt(a)} Q${f1((a[0]+b[0])/2)},${f1((a[1]+b[1])/2+3)} ${pt(b)} `; }
       out+=red?`<path data-join="1" d="${d.trim()}" stroke="#8f1d1d" stroke-width="1" fill="none" opacity="0.65" stroke-linecap="round"/>`:mark(d.trim(),0.9,lightInk?0.65:0.42);
     });
+  } else if(style==='tentacles' && original){
+    const count=5+Math.floor(rng()*4);
+    for(let i=0;i<count;i++){
+      const a=ears?-Math.PI*0.78+(i/(count-1))*Math.PI*0.56:-Math.PI+(i/(count-1))*Math.PI*1.1;   // with ears: all from the crown
+      const len=34+rng()*44;
+      const [bx,by]=rootAt(a,0.95,5);   // from the edge of the head, never from inside the face
+      let d=`M${bx.toFixed(1)},${by.toFixed(1)}`;
+      let px=bx,py=by; const pts=[[bx,by]];
+      for(let s=0;s<5;s++){
+        px+=Math.cos(a)*len*0.2+(rng()-0.5)*18*(s?1:0.3);
+        py+=Math.sin(a)*len*0.2-8+(rng()-0.5)*10;
+        py=Math.max(py,28); // never past the top of the canvas (the frame can't rise above it)
+        d+=` L${px.toFixed(1)},${py.toFixed(1)}`; pts.push([px,py]);
+      }
+      out+=`<path d="${d}" stroke="${ink}" stroke-width="${(3-i*0.3).toFixed(1)}" fill="none" stroke-linecap="round"/>`;
+      // suckers sit along the tentacle itself, touching it
+      for(let s=0;s<3;s++){
+        const [ax,ay]=pts[s+2], [ox,oy]=pts[s+1], L=Math.hypot(ax-ox,ay-oy)||1, r=2+rng()*1.5, sd=a<-Math.PI/2?-1:1;
+        const mx=(ax+ox)/2-(ay-oy)/L*(r+1)*sd, my=(ay+oy)/2+(ax-ox)/L*(r+1)*sd;
+        out+=`<circle cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="${r.toFixed(1)}" fill="none" stroke="${ink}" stroke-width="0.8"/>`;
+      }
+    }
   } else if(style==='tentacles'){
     // thick curling tentacles, drawn BEHIND the head: each tapers from the scalp to a hooked tip, with suckers down one side
     const count=5+Math.floor(rng()*3);
@@ -1305,7 +1327,7 @@ function liveHair(markup, id, cx, cy, headRx, headRy, seed) {
   const r = mulberry32(seed), t = (v) => (+v).toFixed(2), sp = '0.45 0 0.55 1';
   // each strand swings on its own, big enough to read through the stop-motion steps and out of step with the head
   const AMP = { tentacles: [3.5, 6.5], long_wild: [1.6, 3.4], dreads: [3, 5.5], bush: [0.8, 1.6], short_messy: [2, 4.5], spiky: [1.5, 3.2], bandana: [2, 4] }[id] || [3, 6];
-  if (/^<path[^>]* fill="none"/.test(markup)) { if (id === 'bush') AMP.splice(0, 2, 3, 5); else if (id === 'short_messy') AMP.splice(0, 2, 4, 7); }   // thin strings swing further than full hair
+  if (/^<path[^>]* fill="none"/.test(markup)) { if (id === 'bush') AMP.splice(0, 2, 3, 5); else if (id === 'short_messy') AMP.splice(0, 2, 4, 7); else if (id === 'tentacles') AMP.splice(0, 2, 8, 12); }   // thin strings swing further than full hair
   // split into top-level elements; a path starts a strand, anything else (suckers, beads) joins the strand before it
   const els = []; let depth = 0, from = 0;
   markup.replace(/<(\/?)(\w+)[^>]*?(\/?)>/g, (tag, close, name, self, at) => {
