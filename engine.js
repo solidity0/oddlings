@@ -121,13 +121,13 @@ function liveHeadMove(r, px, py, k, s, kinds) {
   // same clock (same dur and begin) inside the head group, so it adds drag without ever drifting off the head.
   // bend (optional): the part's length. Then the lag is a pure rotation about (lx, ly) - the head's sideways drag is
   // turned into an angle - so a stalk bends from its root and never slides off the head.
-  var lag = function (gain, lx, ly, bend) {
+  var lag = function (gain, lx, ly, bend, most) {
     var per = [], f, i;
     poses.forEach(function (p, j) { for (f = 0; f < frames[j]; f++) per.push([dir * p[0] * a, dir * p[1] * m, p[2] * m]); });
     var g = per[0].slice(), v = [0, 0, 0], outR = [], outT = [], outB = [], K = 0.32, D = 0.62;
     for (var pass = 0; pass < 2; pass++) for (i = 0; i < per.length; i++) {
       for (var c = 0; c < 3; c++) { v[c] = (v[c] + (per[i][c] - g[c]) * K) * D; g[c] += v[c]; }
-      if (pass && bend) outB.push((((g[0] - per[i][0]) + Math.atan2(g[1] - per[i][1], bend) * 57.3) * gain).toFixed(1));
+      if (pass && bend) { var tw = ((g[0] - per[i][0]) + Math.atan2(g[1] - per[i][1], bend) * 57.3) * gain; outB.push((most ? Math.max(-most, Math.min(most, tw)) : tw).toFixed(1)); }
       if (pass) { outR.push(((g[0] - per[i][0]) * gain).toFixed(1)); outT.push(((g[1] - per[i][1]) * gain).toFixed(1) + ' ' + ((g[2] - per[i][2]) * gain).toFixed(1)); }
     }
     var kk = [], rr = [], tt = [];
@@ -869,7 +869,7 @@ function headEdgeFn(P, cx, cy) {
 // the fuller redrawn one. The first random draw picks the cut and is then used as usual, so an original is exactly the
 // shape it always was
 const originalCut = (first) => (first * 997) % 1 >= 0.5;
-function hairMarkup(style,cx,cy,headRx,headRy,ink,rand,edge,ears) {
+function hairMarkup(style,cx,cy,headRx,headRy,ink,rand,edge,ears,brow) {
   let out='';
   const first=rand(), original=originalCut(first); let used=false; const rng=()=>{ if(!used){ used=true; return first; } return rand(); };
   const sideX = (y, side, inset) => { const x = edge && edge.side(y, side); return (x == null ? cx + side * headRx : x) - side * inset; };
@@ -923,6 +923,9 @@ function hairMarkup(style,cx,cy,headRx,headRy,ink,rand,edge,ears) {
     // the temple, then falls past the side of the head in its own lane, wavy, to a fine tip at its own length
     const per=lightInk?5:7, len=headRy*(1.02+rng()*0.22), lean=(rng()-0.5)*0.12;
     for(const s of [-1,1]){
+      const rim=(o,k0,k1)=>{ const q=[],n=14; for(let k=0;k<=n;k++){ const u=k0+(k1-k0)*k/n, a=-Math.PI/2+lean+s*u; q.push(pt(polar(a,E(a)+(typeof o==='number'?o:o(u))))); } return q; };
+      const cap=rim((u)=>1+Math.min(1,Math.max(0,u)/0.5)*7.5*Math.min(1,(1.62-u)/0.2),-0.04,1.62);
+      out+=`<path data-still="1" d="M${cap.join(' L')} L${rim(-9,1.62,-0.04).join(' L')} Z" fill="${body}"/>`;
       let wide=0; for(let k=0;k<=12;k++){ const a=-Math.PI/2+s*(0.9+k/12*1.3); wide=Math.max(wide,Math.abs(Math.cos(a))*E(a)); }
       for(let j=0;j<per+2;j++){                                       // j=0 starts at the parting and falls outermost; the last two are thin loose strands over the top
         const fly=j>=per, lane=fly?7.6+(j-per)*1.1:(per-1-j)*6/(per-1), a0=fly?lean+s*(0.12+rng()*0.5):lean+s*(-0.05+j*1.26/per+(rng()-0.5)*0.04), a1=s*1.42, sp=[];
@@ -984,28 +987,34 @@ function hairMarkup(style,cx,cy,headRx,headRy,ink,rand,edge,ears) {
   } else if(style==='bandana'){
     // a folded cloth band round the real head: it runs past the outline here and is trimmed to it where it is drawn,
     // so both ends finish flush with the edge of the head (no knot or round end sticking out)
-    const y0=cy-headRy*0.3, xl=sideX(y0,-1,-6), xr=sideX(y0,1,-6), top=cy-headRy*1.2, arc=(o,lift)=>`${f1(xl)},${f1(y0+5+o)} Q${f1(cx)},${f1(top+o-(lift||0))} ${f1(xr)},${f1(y0+5+o)}`;
+    // brow: the top of the brows and how far out they reach. The band rides up until its lower edge clears them there, stopping short of the crown
+    let up=0; if(brow){ const t=Math.max(0.12,0.5-brow.reach/(2*headRx)), u=1-t, low=(u*u+t*t)*(cy-headRy*0.3+12)+2*u*t*(cy-headRy*1.2+9), mid=cy-headRy*0.75-2, crownY=edge&&isFinite(edge.top(cx))?edge.top(cx):cy-headRy; up=Math.max(0,Math.min(low-(brow.top-11),mid-(crownY+9))); }
+    const y0=cy-headRy*0.3-up, xl=sideX(y0,-1,-6), xr=sideX(y0,1,-6), top=cy-headRy*1.2-up, arc=(o,lift)=>`${f1(xl)},${f1(y0+5+o)} Q${f1(cx)},${f1(top+o-(lift||0))} ${f1(xr)},${f1(y0+5+o)}`;
     out+=`<path d="M${arc(-8,3)} L${f1(xr)},${f1(y0+12)} Q${f1(cx)},${f1(top+9)} ${f1(xl)},${f1(y0+12)} Z" ${lightInk?`fill="#45454d" stroke="${ink}" stroke-width="1.8" stroke-linejoin="round"`:skin2}/>`;   // on dark heads the cloth is a mid grey, so it stands off the skin
     out+=mark(`M${arc(-3.5,2)}`,0.9,0.45)+mark(`M${arc(3.5,-1)}`,0.7,0.3);
     let dots=''; for(let i=1;i<10;i++){ const t=i/10,u=1-t,x=u*u*xl+2*u*t*cx+t*t*xr,y=u*u*(y0+5)+2*u*t*top+t*t*(y0+5); dots+=`<circle cx="${f1(x)}" cy="${f1(y)}" r="1.5" fill="${lightInk?ink:'#ffffff'}" opacity="${lightInk?0.8:0.7}"/>`; }
     out+=dots;
   } else if(style==='horns' || style==='horns_red'){
-    const red=style==='horns_red', hornColor=red?'#e63e3e':ink;
-    if(original) [-1,1].forEach((side)=>{
-      const bx=cx+side*headRx*0.5, at=(x)=>{ const y=edge&&edge.top(x); return (y&&isFinite(y)?y:cy-headRy*0.8)+7; };
-      const x1=bx-6*side+(rng()-0.5)*2, tx=bx+side*(14+rng()*8), h=30+rng()*20, x2=bx+10*side+(rng()-0.5)*2, y1=at(x1), y2=at(x2);
-      out+=`<path d="M${f1(x1)},${f1(y1)} L${f1(tx)},${f1((y1+y2)/2-h)} L${f1(x2)},${f1(y2)}" fill="${hornColor}" stroke="${hornColor}" stroke-width="1"/>`;
-    });
-    else [-1,1].forEach((side)=>{
-      // planted on the crown: both corners of the base sit just inside the real outline, so a flat-topped head
-      // carries them on top instead of on its forehead. They curve out, then up to the point, with growth rings
-      const bx=cx+side*headRx*0.5, at=(x)=>{ const y=edge&&edge.top(x); return (y&&isFinite(y)?y:cy-headRy*0.8)+7; };
-      const x1=bx-9*side+(rng()-0.5)*2, tx=bx+side*(15+rng()*7), h=34+rng()*18, x2=bx+10*side+(rng()-0.5)*2, y1=at(x1), y2=at(x2), ty=(y1+y2)/2-h;
-      const k1=[x1+side*5,y1-h*0.5], k2=[x2+side*11,y2-h*0.42], Q=(p,k,q,t)=>{ const u=1-t; return [u*u*p[0]+2*u*t*k[0]+t*t*q[0],u*u*p[1]+2*u*t*k[1]+t*t*q[1]]; };
-      out+=`<path d="M${f1(x1)},${f1(y1)} Q${pt(k1)} ${f1(tx)},${f1(ty)} Q${pt(k2)} ${f1(x2)},${f1(y2)} Z" ${red?'fill="#e63e3e" stroke="#8f1d1d" stroke-width="1" stroke-linejoin="round"':skin2}/>`;
-      let d=''; for(const t of [0.24,0.4,0.55,0.68]){ const a=Q([x1,y1],k1,[tx,ty],t), b=Q([x2,y2],k2,[tx,ty],t); d+=`M${pt(a)} Q${f1((a[0]+b[0])/2)},${f1((a[1]+b[1])/2+3)} ${pt(b)} `; }
-      out+=red?`<path data-join="1" d="${d.trim()}" stroke="#8f1d1d" stroke-width="1" fill="none" opacity="0.65" stroke-linecap="round"/>`:mark(d.trim(),0.9,lightInk?0.65:0.42);
-    });
+    // bone, drawn BEHIND the head so it grows out of the skull at the real outline: a thick base that leaves square to the scalp,
+    // a steady taper and a curve up to the point, a shaded side and a lit edge. The original cut is short, smooth and nearly
+    // straight; the other sweeps wider and carries growth rings
+    const red=style==='horns_red', paint=red?'fill="#d93838" stroke="#7d1717" stroke-width="1.2" stroke-linejoin="round"':skin2;
+    const shade=red?'#9c2020':lightInk?'#050506':'#000000', lit=red?'#ff9a8c':lightInk?ink:'#ffffff', ring=red?'#7d1717':lightInk?ink:'#ffffff';
+    const len0=(original?46:58)+rng()*12, w0=(original?21:23)+rng()*3, spread=0.5+rng()*0.08, N=16;
+    for(const side of [-1,1]){
+      const a=-Math.PI/2+side*spread, len=len0*(0.95+rng()*0.1), e0=polar(a-0.12,E(a-0.12)), e1=polar(a+0.12,E(a+0.12));
+      let nrm=Math.atan2(e1[1]-e0[1],e1[0]-e0[0])-Math.PI/2; const lean=Math.max(-1.05,Math.min(1.05,nrm+Math.PI/2));     // which way the scalp faces here
+      const d0=-Math.PI/2+(original?lean*0.55+side*0.12:lean*0.6+side*0.4), d1=-Math.PI/2+(original?side*0.02:-side*0.22);
+      const steps=[], root=polar(a,E(a)-12); let [x,y]=root;
+      for(let k=0;k<=N;k++){ const t=k/N, dir=d0+(d1-d0)*Math.pow(t,original?1:0.85); steps.push([x,y,dir]); const st=(len+12)/N; x+=Math.cos(dir)*st; y+=Math.sin(dir)*st; }
+      const half=(k)=>w0/2*Math.pow(1-k/N,original?0.85:0.75)+0.3, off=(k,o)=>[steps[k][0]-Math.sin(steps[k][2])*half(k)*o,steps[k][1]+Math.cos(steps[k][2])*half(k)*o];
+      const line=(o,k0,k1)=>{ const q=[]; for(let k=k0;k<=k1;k++) q.push(pt(off(k,o))); return q; }, tip=pt([x,y]);
+      out+=`<path d="M${line(-1,0,N-1).join(' L')} L${tip} L${line(1,0,N-1).reverse().join(' L')} Z" ${paint}/>`
+        +`<path data-join="1" d="M${line(0.15,0,N-1).join(' L')} L${tip} L${line(0.92,0,N-1).reverse().join(' L')} Z" fill="${shade}" opacity="${red?0.55:0.5}"/>`
+        +`<path data-join="1" d="M${line(-0.5,3,N-3).join(' L')}" stroke="${lit}" stroke-width="${red?2:1.6}" fill="none" opacity="${red?0.75:lightInk?0.4:0.45}" stroke-linecap="round"/>`;
+      if(!original){ let d=''; for(const k of [4,6,8,10,12]){ const p=off(k,-0.92), q=off(k,0.92), b=half(k)*0.45, m=[(p[0]+q[0])/2-Math.cos(steps[k][2])*b,(p[1]+q[1])/2-Math.sin(steps[k][2])*b]; d+=`M${pt(p)} Q${pt(m)} ${pt(q)} `; }
+        out+=`<path data-join="1" d="${d.trim()}" stroke="${ring}" stroke-width="1.1" fill="none" opacity="${red?0.7:0.5}" stroke-linecap="round"/>`; }
+    }
   } else if(style==='tentacles' && original){
     const count=5+Math.floor(rng()*4);
     for(let i=0;i<count;i++){
@@ -1357,7 +1366,7 @@ function liveHair(markup, id, cx, cy, headRx, headRy, seed) {
   for (const el of els) { if ((/^<path\b/.test(el) && !/ data-join=/.test(el)) || !strands.length) strands.push([el]); else strands[strands.length - 1].push(el); }
   return strands.map((g) => {
     const m = / d="M ?(-?[\d.]+)[ ,](-?[\d.]+)/.exec(g[0]);
-    if (!m) return g.join('');
+    if (!m || / data-still=/.test(g[0])) return g.join('');
     const x = t(m[1]), y = t(m[2]), a = AMP[0] + r() * (AMP[1] - AMP[0]), dir = r() < 0.5 ? 1 : -1, dur = t(2.4 + r() * 2.2), at = t(r() * 4);
     const v = [0, a * dir, 0, -a * dir * (0.6 + r() * 0.4), 0].map((d) => t(d) + ' ' + x + ' ' + y).join(';');
     return '<g>' + g.join('') + '<animateTransform attributeName="transform" type="rotate" values="' + v + '" keyTimes="0;0.25;0.5;0.75;1" calcMode="spline" keySplines="' + [sp, sp, sp, sp].join(';') + '" dur="' + dur + 's" begin="-' + at + 's" repeatCount="indefinite"/></g>';
@@ -1925,15 +1934,18 @@ function renderFromTraits(picks, index, seed, opts) {
   // accent rim light (only the outer edge shows: the head base fill covers the inner half)
   const headMark = svg.length; // live: everything from here to the accessories moves with the head
   const hm = animate ? liveHeadMove(mulberry32(((seed??0)*7717+index*131+3019)>>>0), cx, cy+headRy, mm0.k, mm0.s, mm0.kinds) : null;
-  const lagWrap = (m, gain) => { if (!hm || !gain) return m; const l = hm.lag(gain, cx, cy + headRy); return l.open + m + l.close; };
+  // hair drags behind the head by turning about the middle of it, so it only ever slips along the scalp and never lifts off;
+  // an ear turns about its own root
+  const lagWrap = (m, gain, x, y, len) => { if (!hm || !gain) return m; const l = hm.lag(gain, x ?? cx, y ?? cy, len || headRy * 1.7, 4.5); return l.open + m + l.close; };
+  const hairGain = /^(horns|bandana)/.test(hair.id) ? 0 : 0.9; // horns are rigid (part of the skull); soft hair trails the head
   const darkHead = headFill.id==='ink_black' || auraId==='cosmic';
   const headSkin = darkHead ? (lightBg ? '#1a1a1a' : '#0c0c0c') : (lightBg?(toneSkin||'#FBF7EF'):'#151515');
   // v3 polish odd features that sit BEHIND the head (ears, antennae): the head's own fill covers their roots
   // dreads and every style that leaves from the edge of the head: the head itself trims the roots, none poke into the face
   const stringBush = hair.id === 'bush' && originalCut(mulberry32((seed??0)*100003+index+7)());   // the original bush starts on the forehead, so it is drawn on the face
-  const hairBehind = /^(dreads|short_messy|long_wild|spiky|tentacles|bush)$/.test(hair.id) && !stringBush;
+  const hairBehind = /^(dreads|short_messy|long_wild|spiky|tentacles|bush|horns|horns_red)$/.test(hair.id) && !stringBush;
   if (hairBehind) { const dl = (m) => animate ? liveHair(m, hair.id, cx, cy, headRx, headRy, ((seed??0)*5813+index*197+29)>>>0) : m;
-    svg += lagWrap(dl(hairMarkup(hair.id, cx, cy, headRx, headRy, ink, mulberry32((seed??0)*100003+index+7), headEdgeFn(headPoly, cx, cy), featureId==='pointy_ears')), 1.2); }
+    svg += lagWrap(dl(hairMarkup(hair.id, cx, cy, headRx, headRy, ink, mulberry32((seed??0)*100003+index+7), headEdgeFn(headPoly, cx, cy), featureId==='pointy_ears')), hairGain); }
   if (featureId==='pointy_ears') {
     const er = mulberry32((seed??0)*100003+index+611), ey = eyeY + 4 + rj(er, 4);
     const flick = mulberry32(((seed??0)*7919+index*131+617)>>>0); // own stream: stills never change
@@ -1946,7 +1958,7 @@ function renderFromTraits(picks, index, seed, opts) {
           + `<path d="${d}" fill="${headSkin}"/><path d="${d}" fill="url(#er${n}${sid})" stroke="${ink}" stroke-width="${sw}" stroke-linejoin="round"/>`; }
       const inner = `M${(ex + o*4).toFixed(1)},${(ey + 8).toFixed(1)} Q${(ex + o*16).toFixed(1)},${(ey - 8).toFixed(1)} ${(ex + o*20).toFixed(1)},${(ey - 30).toFixed(1)}`;
       svg += `<path d="${inner}" stroke="${darkHead && !isDark ? '#e6e0d2' : ink}" stroke-width="${(sw*0.7).toFixed(1)}" fill="none" opacity="0.7"/>`;
-      if (animate) svg = svg.slice(0, earAt) + lagWrap(liveFlick(svg.slice(earAt), ex, ey + 10, 9, flick), 0.9);
+      if (animate) svg = svg.slice(0, earAt) + lagWrap(liveFlick(svg.slice(earAt), ex, ey + 10, 9, flick), 0.9, ex, ey, headRy);
     }
   } else if (antennaUp) {
     const ar = mulberry32((seed??0)*100003+index+613), antAt = svg.length;
@@ -1988,8 +2000,8 @@ function renderFromTraits(picks, index, seed, opts) {
   svg+=`<mask id="hm${sid}" maskUnits="userSpaceOnUse" x="${-OX}" y="0" width="${SW}" height="${H}"><rect x="${-OX}" width="${SW}" height="${H}" fill="#fff"/><ellipse cx="${cx}" cy="${cy+48}" rx="36" ry="21" fill="#000"/></mask><g mask="url(#hm${sid})">`;
   const hairLive = (m) => animate ? liveHair(m, hair.id, cx, cy, headRx, headRy, ((seed??0)*5813+index*197+29)>>>0) : m;
   const headEdge = headEdgeFn(headPoly, cx, cy);
-  const hairGain = /^(horns|bandana)/.test(hair.id) ? 0 : 1.2; // horns are rigid (part of the skull); soft hair trails the head
-  if (hair.id==='bandana') svg+=`<g clip-path="url(#hw${sid})">`+hairMarkup(hair.id, cx, cy, headRx, headRy, faceInk, mulberry32((seed??0)*100003+index+7), headEdge)+'</g>';
+  const bandAt = svg.length;   // a headband is slotted in here once the brows are placed, so it can sit clear of them
+  if (hair.id==='bandana') {}
   else if (!hairBehind) svg+=lagWrap(hairLive(hairMarkup(hair.id, cx, cy, headRx, headRy, ink, mulberry32((seed??0)*100003+index+7), headEdge, featureId==='pointy_ears')), hairGain);
   if(faceInk!==ink && stringBush) /* the only style that starts on the face; the rest leave from its edge */ svg+=`<g clip-path="url(#hw${sid})">`+lagWrap(hairLive(hairMarkup(hair.id, cx, cy, headRx, headRy, faceInk, mulberry32((seed??0)*100003+index+7), headEdge, featureId==='pointy_ears')), hairGain)+'</g>';
   svg+='</g>';
@@ -2038,6 +2050,8 @@ function renderFromTraits(picks, index, seed, opts) {
      needsClearing ? eyeR * 1.45 * 0.95 + 5 : 0, accessory.id === 'glasses' ? eyeR + 4 + 7 : 0);
   // sleepy pieces rest with the lid part way down when animated: the brow comes down with it, or it hangs far above
   const browDrop = animate && mm0.blink === 'heavy' && accessory.id !== 'glasses' ? Math.max(0, (eyeY - 15) - browY) : 0;
+  if (hair.id==='bandana') svg = svg.slice(0, bandAt) + `<g clip-path="url(#hw${sid})">`+hairMarkup(hair.id, cx, cy, headRx, headRy, faceInk, mulberry32((seed??0)*100003+index+7), headEdge, false,
+      { top: browY - (expression.id === 'goofy' ? 9 : expression.id === 'ecstatic' ? 7 : 5), reach: Math.max(cx - eyeL, eyeR2_pos - cx) + 12 })+'</g>' + svg.slice(bandAt);
   { const brows = expressionMod(expression.id, eyeL, eyeR2_pos, eyeY, browY + browDrop, faceInk, mulberry32((seed??0)*100003+index+8));
     const bl = animate && expression.id !== 'dead' ? liveBrows(brows, mulberry32((seed??0)*100003+index+4441), mm0.brow) : brows;
     svg += moment === 'gasp' ? '<g>' + momentAnim('translate', '0 0', '0 -7', mAt, 0.7) + bl + '</g>' : bl; }
