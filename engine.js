@@ -258,7 +258,7 @@ const TRAITS = {
   hair: [
     { id: 'none',        weight: 14, rarity: 'common' },
     { id: 'short_messy', weight: 16, rarity: 'common' },
-    { id: 'spiky',       weight: 14, rarity: 'common' },
+    { id: 'spiky',       weight: 14, rarity: 'common', retired: true }, // removed: too pointy. Same as mohawk below
     { id: 'mohawk',      weight: 12, rarity: 'uncommon', retired: true }, // removed: never drawn; fixHair() re-rolls this slot (kept so other seeds don't move)
     { id: 'long_wild',   weight: 12, rarity: 'uncommon' },
     { id: 'dreads',      weight: 10, rarity: 'uncommon' },
@@ -891,13 +891,15 @@ function hairMarkup(style,cx,cy,headRx,headRy,ink,rand,edge,ears) {
   };
   const skin2='fill="'+body+'" stroke="'+ink+'" stroke-width="'+(lightInk?1.3:0.8)+'" stroke-linejoin="round"', mark=(d,w,o)=>'<path data-join="1" d="'+d+'" stroke="'+(lightInk?ink:'#ffffff')+'" stroke-width="'+w+'" fill="none" opacity="'+o+'" stroke-linecap="round"/>';
   const f1=(v)=>v.toFixed(1), polar=(a,r)=>[cx+Math.cos(a)*r,cy+Math.sin(a)*r], pt=(p)=>f1(p[0])+','+f1(p[1]);
+  // beside pointy ears, hair keeps to the crown with a clear gap, so no spike or arm reads as a second pair of ears
+  const crown=(a,lim)=>!ears||Math.abs(a+Math.PI/2)<lim;
   if(style==='spiky'){
     // a full crown of broad spikes, drawn BEHIND the head: the bases overlap under the scalp, so it reads as one head of hair
     const n=11+Math.floor(rng()*3), sp=[];
     for(let i=0;i<n;i++){
       const a=-Math.PI*0.99+(i/(n-1))*Math.PI*0.98+(rng()-0.5)*0.08, r=E(a), up=Math.max(0,-Math.sin(a)), len=22+up*14+rng()*14, hw=(13+rng()*3)/r, tip=a+Math.cos(a)*0.07+(rng()-0.5)*0.12;
       const l=polar(a-hw,E(a-hw)-7), q=polar(a+hw,E(a+hw)-7), t=polar(tip,r+len), k1=polar(a-hw*0.35,r+len*0.42), k2=polar(a+hw*0.35,r+len*0.42), m0=polar(a,r+3), m1=polar((a+tip)/2,r+len*0.55);
-      if(!onEar(cy+Math.sin(a)*r)) sp.push([up,`<path d="M${pt(l)} Q${pt(k1)} ${pt(t)} Q${pt(k2)} ${pt(q)} Z" ${skin2}/>`+(lightInk?'':mark(`M${pt(m0)} L${pt(m1)}`,0.9,0.38))]);
+      if(!onEar(cy+Math.sin(a)*r)&&crown(a,0.8)) sp.push([up,`<path d="M${pt(l)} Q${pt(k1)} ${pt(t)} Q${pt(k2)} ${pt(q)} Z" ${skin2}/>`+(lightInk?'':mark(`M${pt(m0)} L${pt(m1)}`,0.9,0.38))]);
     }
     out+=sp.sort((x,y)=>x[0]-y[0]).map((x)=>x[1]).join('');
   } else if(style==='short_messy' && original){
@@ -913,7 +915,7 @@ function hairMarkup(style,cx,cy,headRx,headRy,ink,rand,edge,ears) {
     for(let i=0;i<n;i++){
       const a=-Math.PI*0.98+(i/(n-1))*Math.PI*0.96+(rng()-0.5)*0.06, r=E(a), up=Math.max(0,-Math.sin(a)), wild=rng()<0.25, len=11+up*8+rng()*7+(wild?6:0), hw=(12+rng()*4)/r, bend=way*(0.1+rng()*0.12)*(wild?0.3:1);
       const l=polar(a-hw,E(a-hw)-7), q=polar(a+hw,E(a+hw)-7), t=polar(a+bend,r+len), k1=polar(a-hw*0.75,r+len*0.85), k2=polar(a+hw*0.7,r+len*0.7), m0=polar(a,r+2), m1=polar(a+bend*0.7,r+len*0.7), mk=polar(a,r+len*0.5);
-      if(!onEar(cy+Math.sin(a)*r)) tufts.push([rng(),`<path d="M${pt(l)} Q${pt(k1)} ${pt(t)} Q${pt(k2)} ${pt(q)} Z" ${skin2}/>`+(lightInk?'':mark(`M${pt(m0)} Q${pt(mk)} ${pt(m1)}`,0.8,0.36))]);
+      if(!onEar(cy+Math.sin(a)*r)&&crown(a,0.95)) tufts.push([rng(),`<path d="M${pt(l)} Q${pt(k1)} ${pt(t)} Q${pt(k2)} ${pt(q)} Z" ${skin2}/>`+(lightInk?'':mark(`M${pt(m0)} Q${pt(mk)} ${pt(m1)}`,0.8,0.36))]);
     }
     out+=tufts.sort((x,y)=>x[0]-y[0]).map((x)=>x[1]).join('');
   } else if(style==='long_wild'){
@@ -1027,16 +1029,29 @@ function hairMarkup(style,cx,cy,headRx,headRy,ink,rand,edge,ears) {
       }
     }
   } else if(style==='tentacles'){
-    // thick curling tentacles, drawn BEHIND the head: each tapers from the scalp to a hooked tip, with suckers down one side
-    const count=5+Math.floor(rng()*3);
+    // octopus arms, drawn BEHIND the head: thick at the scalp where they crowd together, tapering through a loose bend to a
+    // coiled tip. A paler underside runs along the inside of the curl and carries the suckers; the side arms hang like hair
+    const count=ears?5:8+Math.floor(rng()*2), from=ears?-Math.PI*0.69:-Math.PI*1.03, span=ears?Math.PI*0.38:Math.PI*1.06, arms=[];
+    const smooth=(P)=>{ let d=''; for(let k=1;k<P.length-1;k++) d+=` Q${pt(P[k])} ${pt([(P[k][0]+P[k+1][0])/2,(P[k][1]+P[k+1][1])/2])}`; return d+' L'+pt(P[P.length-1]); };
     for(let i=0;i<count;i++){
-      const a=ears?-Math.PI*0.78+(i/(count-1))*Math.PI*0.56:-Math.PI*0.97+(i/(count-1))*Math.PI*0.94;   // with ears: all from the crown
-      const side=Math.cos(a)<0?-1:1, len=52+rng()*26, sway=(rng()<0.5?-1:1)*(0.35+rng()*0.25), sp=[polar(a,E(a)-10)];
-      let dir=a, [x,y]=polar(a,E(a)-2); sp.push([x,y]);
-      for(let k=0;k<11;k++){ const u=k/11; dir+=u<0.55?sway*Math.cos(u*5.7)*0.55:side*(0.2+u*0.42); const st=len/9*(1-u*0.45); x+=Math.cos(dir)*st; y=Math.max(26,y+Math.sin(dir)*st); sp.push([x,y]); }
-      out+=lock(sp,13+rng()*2,[]);
-      for(let k=2;k<9;k++){ const p=sp[k], q=sp[k+1], L=Math.hypot(q[0]-p[0],q[1]-p[1])||1, r=(2.1-k*0.17), o=(3.4-k*0.3)*side; out+=`<circle cx="${f1(p[0]-(q[1]-p[1])/L*o)}" cy="${f1(p[1]+(q[0]-p[0])/L*o)}" r="${f1(r)}" fill="${lightInk?'none':'#ffffff'}" stroke="${lightInk?ink:'none'}" stroke-width="0.8" opacity="${lightInk?0.85:0.75}"/>`; }
+      const a=from+span*(i+0.5+(rng()-0.5)*0.35)/count, out0=Math.cos(a), side=out0<0?-1:1, long=i%2?1:0.8, len=(84+rng()*24)*long, w0=17+rng()*4, N=22;
+      const curl=side*(Math.abs(out0)>0.75?-1:1)*(rng()<0.15?-1:1), bend=(rng()-0.5)*0.12, tight=0.36+rng()*0.14;
+      let dir=ears?-Math.PI/2+(a+Math.PI/2)*0.6:a, [x,y]=polar(a,E(a)-12); const sp=[[x,y,dir]];   // beside ears they rise straight up
+      for(let k=1;k<=N;k++){ const u=k/N, v=Math.max(0,(u-0.5)/0.5);
+        const sag=Math.abs(out0)>0.6&&u<0.55?side*0.075*Math.abs(out0):0;                      // side arms sink under their own weight
+        dir+=sag+bend*Math.sin(u*6)+(v?curl*tight*(0.25+v*1.25):-curl*0.035); const st=len/N*(1.25-u*0.75);
+        x+=Math.cos(dir)*st; y=Math.max(24,y+Math.sin(dir)*st); sp.push([x,y,dir]); }
+      const half=(k)=>w0/2*Math.pow(1-k/N,0.7)+0.9, off=(k,o)=>[sp[k][0]-Math.sin(sp[k][2])*half(k)*o*curl,sp[k][1]+Math.cos(sp[k][2])*half(k)*o*curl];
+      const A=[],B=[],C=[],H=[]; for(let k=0;k<=N;k++){ A.push(off(k,-1)); B.push(off(k,1)); if(k>1&&k<N-1) C.push(off(k,0.12)); if(k>1&&k<N*0.7) H.push(off(k,-0.5)); }
+      const inner=B.slice(2,N-1).reverse();
+      let m=`<path d="M${pt(A[0])}${smooth(A)} L${pt(B[N])}${smooth(B.slice().reverse())} Z" ${skin2}/>`;
+      m+=`<path data-join="1" d="M${pt(C[0])}${smooth(C)} L${pt(inner[0])}${smooth(inner)} Z" fill="${lightInk?'#3d3d46':'#55525a'}"/>`;
+      let cups='', next=0, run=0; for(let k=3;k<N-3;k++){ run+=Math.hypot(sp[k][0]-sp[k-1][0],sp[k][1]-sp[k-1][1]); const r=half(k)*0.25; if(run<next) continue; next=run+r*2.9; const c=off(k,0.56); cups+=`M${f1(c[0]-r)},${f1(c[1])} a${f1(r)},${f1(r)} 0 1 0 ${f1(2*r)},0 a${f1(r)},${f1(r)} 0 1 0 ${f1(-2*r)},0 `; }
+      m+=`<path data-join="1" d="${cups.trim()}" fill="${body}" stroke="${lightInk?ink:'#e9e3d6'}" stroke-width="0.9"/>`;
+      m+=mark(`M${pt(H[0])}${smooth(H)}`,1,lightInk?0.35:0.3);
+      arms.push([long+rng()*0.3,m]);
     }
+    out+=arms.sort((p,q)=>q[0]-p[0]).map((p)=>p[1]).join('');
   }
   return out;
 }
@@ -2117,7 +2132,10 @@ function pickTag(seed, index, accessoryId, lockIds) {
 
 function fixHair(hair, seed, index) {
   if (!hair || !hair.retired) return hair;
-  return weightedPick(mulberry32((seed ?? 0) * 100003 + index + 419), TRAITS.hair.filter(h => !h.retired && !ONE_OF_ONE_ONLY_HAIR.includes(h.id)));
+  const live = TRAITS.hair.filter(h => !h.retired && !ONE_OF_ONE_ONLY_HAIR.includes(h.id));
+  // mohawk retired first, when spiky was still in the list: it re-rolls over that same list, so its seeds keep their hair
+  if (hair.id === 'mohawk') hair = weightedPick(mulberry32((seed ?? 0) * 100003 + index + 419), TRAITS.hair.filter(h => h.id === 'spiky' || live.includes(h)));
+  return hair.retired ? weightedPick(mulberry32((seed ?? 0) * 100003 + index + 433), live) : hair;
 }
 function fixMouth(mouth, seed, index) {
   if (!mouth || !mouth.retired) return mouth;
@@ -2130,6 +2148,15 @@ function pickBuild(seed, index, lockIds) {
 // ---------- v3 polish pickers: each on its own seeded stream (salts 223/229), so adding them
 // moved no older trait on any seed. They ignore the rarity-tier filter, like tag and build: every pool
 // keeps its full spread, so a rare-tier or 1/1 batch can never collapse onto one value.
+// antennae only share a head with hair that leaves the crown clear; anything standing up there crowds them. Antennae are
+// the rarer trait, so the other hair goes; when the hair was chosen on
+// purpose (locked, or part of a 1/1 signature) the antennae go instead
+const CLEAR_CROWN_HAIR = ['none', 'long_wild', 'dreads', 'bandana'];
+function fixAntennaHair(picks, hairChosen) {
+  if (picks.feature.id !== 'twin_antennae' || CLEAR_CROWN_HAIR.includes(picks.hair.id)) return picks;
+  if (hairChosen) picks.feature = TRAITS.feature.find(t => t.id === 'none'); else picks.hair = TRAITS.hair.find(t => t.id === 'none');
+  return picks;
+}
 function lockedPool(pool, lockIds) { const sub = lockIds && lockIds.length ? pool.filter(t => lockIds.includes(t.id)) : pool; return sub.length ? sub : pool; }
 function pickFeature(seed, index, hairId, lockIds) {
   const r = mulberry32((seed ?? 0) * 100003 + index + 223);
@@ -2272,6 +2299,7 @@ function generatePiece(index, seed, tier, opts) {
   picks.mouth = fixMouth(picks.mouth, seed, index);
   picks.hair = fixHair(picks.hair, seed, index);
   picks.feature = pickFeature(seed, index, picks.hair.id);
+  picks = fixAntennaHair(picks, !!sigOverride);
   picks.scarfColor = pickScarfColor(seed, index, picks.clothing.id);
   picks.scarfStyle = pickScarfStyle(seed, index, picks.clothing.id);
   picks.aura = pickAura(seed, index, isOneOfOne, rareCount(picks));
@@ -2507,7 +2535,7 @@ const api = { characterName, generatePiece, generateBatch, TRAITS, TIER_FALLBACK
   ONE_OF_ONE_HEADFILL_WEIGHTS, pickOneOfOneHeadFill,
   ONE_OF_ONE_ONLY_EYE_COLORS, pickEyeColorForPiece,
   ONE_OF_ONE_ONLY_HAIR, pickHairForPiece,
-  pickFeature, pickAura, pickScarfColor, pickScarfStyle, pickMood, pickMoment, pickPose, MOOD_MOTION, LOOP_SEC, rareCount, AURA_RARE_STACK, ONE_OF_ONE_ONLY_AURAS, ONE_OF_ONE_AURA_WEIGHTS, TRAIT_KEYS,
+  pickFeature, fixAntennaHair, pickAura, pickScarfColor, pickScarfStyle, pickMood, pickMoment, pickPose, MOOD_MOTION, LOOP_SEC, rareCount, AURA_RARE_STACK, ONE_OF_ONE_ONLY_AURAS, ONE_OF_ONE_AURA_WEIGHTS, TRAIT_KEYS,
   LIGHT_BACKGROUND_IDS, DARK_BACKGROUND_FALLBACK_IDS, resolveEyeBackgroundConflict,
   ONE_OF_ONE_SIGNATURE_COMBOS, SIGNATURE_TRAIT_KEYS, resolveSignatureCombo,
   maybeSignatureCombo, matchesAnySignature, breakSignatureMatch };
