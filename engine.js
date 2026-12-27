@@ -189,6 +189,7 @@ function mulberry32(seed) {
 
 function weightedPick(rng, pool) {
   const total = pool.reduce((s, p) => s + p.weight, 0);
+  if (!total) return pool[Math.floor(rng() * pool.length)];   // only look-only values (weight 0) to choose from: all equal
   let r = rng() * total;
   for (const p of pool) { if (r < p.weight) return p; r -= p.weight; }
   return pool[pool.length - 1];
@@ -196,6 +197,14 @@ function weightedPick(rng, pool) {
 
 // ---------- trait pools ----------
 const TRAITS = {
+  // The look of the whole face. 'evil' and 'scary' bring their own eyes, mouth and brows: the values marked look:
+  // below. Those weigh 0, so an ordinary draw never lands on them and every other piece stays as it was; a lock can
+  // still ask for one on its own. See applyVibe().
+  vibe: [
+    { id: 'odd',   weight: 82, rarity: 'common' },
+    { id: 'evil',  weight: 10, rarity: 'uncommon', feel: 'f' },
+    { id: 'scary', weight: 8,  rarity: 'uncommon', feel: 'e' }
+  ],
   background: [
     // v3 polish: two new textures in the same ink language. Each takes part of an existing slot's weight and
     // sits right after it (like the earring styles), so every piece outside those slots keeps its background.
@@ -284,6 +293,10 @@ const TRAITS = {
     { id: 'hollow_star',   weight: 12, rarity: 'uncommon' },
     { id: 'hollow_socket', weight: 8,  rarity: 'uncommon' },
     { id: 'x_eyes',        weight: 10, rarity: 'rare' },
+    { id: 'glare',         weight: 0,  rarity: 'uncommon', look: 'evil' },
+    { id: 'serpent',       weight: 0,  rarity: 'uncommon', look: 'evil' },
+    { id: 'bleeding',      weight: 0,  rarity: 'uncommon', look: 'scary' },
+    { id: 'void_stare',    weight: 0,  rarity: 'uncommon', look: 'scary' },
     { id: 'spiral',        weight: 6,  rarity: 'rare' }
   ],
   mouth: [
@@ -299,6 +312,10 @@ const TRAITS = {
     { id: 'tongue',     weight: 5,  rarity: 'rare' },
     { id: 'pout',       weight: 8,  rarity: 'uncommon' },
     { id: 'buck_tooth', weight: 7,  rarity: 'uncommon' },
+    { id: 'jagged_grin', weight: 0, rarity: 'uncommon', look: 'evil' },
+    { id: 'clenched_teeth', weight: 0, rarity: 'uncommon', look: 'evil' },
+    { id: 'scream',     weight: 0,  rarity: 'uncommon', look: 'scary' },
+    { id: 'sewn_smile', weight: 0,  rarity: 'uncommon', look: 'scary' },
     { id: 'drool',      weight: 5,  rarity: 'rare' },
     // retired v3.3: mouthless faces read unfinished. The roll slot stays (so no other trait moves);
     // a 'none' roll is swapped for a real mouth by fixMouth()
@@ -418,6 +435,8 @@ const TRAITS = {
     { id: 'goofy',     weight: 18, rarity: 'common' },
     { id: 'angry',     weight: 14, rarity: 'uncommon' },
     { id: 'dead',      weight: 10, rarity: 'uncommon' },
+    { id: 'wicked',    weight: 0,  rarity: 'uncommon', look: 'evil' },
+    { id: 'haunted',   weight: 0,  rarity: 'uncommon', look: 'scary' },
     { id: 'ecstatic',  weight: 8,  rarity: 'rare' }
   ],
   inkStyle: [
@@ -662,8 +681,33 @@ function wrapEyeAnim(inner, style, cx, cy, animOpts, r) {
   return eyeBlink(body, cx, cy, r || 12, Object.assign(animOpts, { blinkAt: style === 'round' ? 0.44 : 0.9 }));
 }
 
-function starburstEye(cx,cy,r,spikes,eyeColor,eyeGlow,rng,hollow=false,style='starburst',ink='#e8e8e8',animOpts=null) {
+function starburstEye(cx,cy,r,spikes,eyeColor,eyeGlow,rng,hollow=false,style='starburst',ink='#e8e8e8',animOpts=null,side=1) {
   let out='';
+  const dull=eyeColor==='#111111', f1=(v)=>v.toFixed(1), at=(x,y)=>f1(cx+x*side)+','+f1(cy+y); // side: +x points to the nose
+  if(style==='bleeding'||style==='void_stare'){
+    // a torn black pit with a small light far inside. Bleeding eyes run down the cheek; the streaks sit outside the
+    // eyelid, so a blink never hides them
+    const R=style==='void_stare'?r+5:r+1, n=14; let d='', run='';
+    for(let i=0;i<n;i++){ const a=Math.PI*2*i/n, q=R*(0.9+rng()*0.2); d+=(i?' L':'M')+f1(cx+Math.cos(a)*q)+','+f1(cy+Math.sin(a)*q*1.06); }
+    if(style==='bleeding') [[-7,2.6],[0,3.6],[6,2.4]].forEach(([x,w],i)=>{
+      const y0=cy+R*0.55, L=(i===1?25:13)+rng()*9, x0=cx+x+(rng()-0.5)*2, x1=x0+(rng()-0.5)*3;
+      run+='<path d="M'+f1(x0-w/2)+','+f1(y0)+' L'+f1(x1-w*0.4)+','+f1(y0+L)+' a'+f1(w*0.72)+','+f1(w*0.72)+' 0 1 0 '+f1(w*0.8)+',0 L'+f1(x0+w/2)+','+f1(y0)+' Z" fill="#b3121d"/>'; });
+    out+='<path d="'+d+' Z" fill="#050505" stroke="'+ink+'" stroke-width="1.6" stroke-linejoin="round"/>';
+    const c=dull?'#ffffff':eyeGlow, p=style==='void_stare'?2.6:3.6;
+    out+='<circle cx="'+cx+'" cy="'+cy+'" r="'+f1(p*2.6)+'" fill="'+(dull?'#ffffff':eyeGlow)+'" opacity="0.28"/><circle cx="'+cx+'" cy="'+cy+'" r="'+p+'" fill="'+c+'"/><circle cx="'+f1(cx-p*0.2)+'" cy="'+f1(cy-p*0.2)+'" r="'+f1(p*0.4)+'" fill="#ffffff"/>';
+    return run+wrapEyeAnim(out, style, cx, cy, animOpts, R);
+  }
+  if(style==='glare'||style==='serpent'){
+    const lid=dull?ink:'#0a0a0a', c=dull?'#0a0a0a':eyeColor, e=r*1.18;
+    out+='<circle cx="'+cx+'" cy="'+cy+'" r="'+f1(r+6)+'" fill="'+eyeGlow+'" opacity="0.26"/>';
+    // glare: cut across by a heavy lid that drops toward the nose. serpent: a long almond, its outer corner pulled up
+    const d=style==='glare' ? 'M'+at(-e,-e*0.62)+' L'+at(e,e*0.12)+' Q'+at(e*0.72,e*0.84)+' '+at(0,e*0.84)+' Q'+at(-e*0.98,e*0.76)+' '+at(-e,-e*0.62)+' Z'
+      : 'M'+at(-e*1.12,-e*0.5)+' Q'+at(-e*0.05,-e*0.92)+' '+at(e*1.08,e*0.42)+' Q'+at(-e*0.25,e*0.98)+' '+at(-e*1.12,-e*0.5)+' Z';
+    out+='<path d="'+d+'" fill="'+c+'" stroke="'+ink+'" stroke-width="1.6" stroke-linejoin="round"/>';
+    if(style==='glare'){ out+='<circle cx="'+f1(cx+side*r*0.16)+'" cy="'+f1(cy+r*0.28)+'" r="'+f1(r*0.25)+'" fill="'+lid+'"/><path d="M'+at(-e*1.08,-e*0.68)+' L'+at(e*1.08,e*0.13)+'" stroke="'+ink+'" stroke-width="3" stroke-linecap="round"/>'; }
+    else out+='<path d="M'+f1(cx)+','+f1(cy-r*0.62)+' Q'+f1(cx+r*0.3)+','+f1(cy)+' '+f1(cx)+','+f1(cy+r*0.64)+' Q'+f1(cx-r*0.3)+','+f1(cy)+' '+f1(cx)+','+f1(cy-r*0.62)+' Z" fill="'+lid+'"/>';
+    return wrapEyeAnim(out, style, cx, cy, animOpts, r);
+  }
   const glowR=r+5;
   out+=`<circle cx="${cx}" cy="${cy}" r="${glowR+3}" fill="${eyeGlow}" opacity="0.15"/>`;
   out+=`<circle cx="${cx}" cy="${cy}" r="${glowR}" fill="${eyeGlow}" opacity="0.25"/>`;
@@ -1288,10 +1332,25 @@ function accessoryMarkup(style,cx,cy,eyeL,eyeR,eyeY,eyeR2,ink,eyeHex,rng,headRy,
 // ---------- face expression modifier ----------
 // Brows are centred over each eye (lx / rx) and sit on browY, a short fixed gap above the top of that eye style
 // (they used to sit at a fixed cx±30, off-centre on most heads, and well above the eyes).
-function expressionMod(expr,lx,rx,eyeY,browY,ink,rng) {
+function expressionMod(expr,lx,rx,eyeY,browY,ink,rng,eyes) {
   let out='';
   const f=(v)=>v.toFixed(0);
-  if(expr==='menacing'){
+  if(expr==='wicked'){
+    // thick tapering brows driving down to the nose, with the frown they press between them
+    [[lx,1],[rx,-1]].forEach(([bx,s])=>{
+      const p=(x,y)=>(bx+x*s).toFixed(1)+','+(browY+y).toFixed(1);
+      out+='<path d="M'+p(-16,-10)+' Q'+p(0,-7)+' '+p(13,1)+' L'+p(12,5)+' Q'+p(-2,-1.5)+' '+p(-16,-10)+' Z" fill="'+ink+'" stroke="'+ink+'" stroke-width="1.6" stroke-linejoin="round"/>';
+    });
+    const mx=(lx+rx)/2;
+    [-1,1].forEach((s)=>{ out+='<path d="M'+(mx+s*3).toFixed(1)+','+(browY-5).toFixed(1)+' q'+(-s*1.6)+',5 '+(s*0.6)+',9" stroke="'+ink+'" stroke-width="1.5" fill="none" stroke-linecap="round"/>'; });
+  } else if(expr==='haunted'){
+    // jagged brows pressing down, broken by a notch, and sleepless creases under the eyes (not across blood)
+    [[lx,1],[rx,-1]].forEach(([bx,s])=>{
+      const p=(x,y)=>(bx+x*s).toFixed(1)+','+(browY+y).toFixed(1), q=(x,y)=>(bx+x*s).toFixed(1)+','+(eyeY+y).toFixed(1);
+      out+='<path d="M'+p(-14,-6)+' L'+p(-6,-7)+' L'+p(-3,-3)+' L'+p(1,-6)+' L'+p(12,3)+'" stroke="'+ink+'" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
+      if(eyes!=='bleeding') out+='<path d="M'+q(-12,20)+' Q'+q(-2,26)+' '+q(9,22)+'" stroke="'+ink+'" stroke-width="1.3" fill="none" stroke-linecap="round" opacity="0.7"/>';
+    });
+  } else if(expr==='menacing'){
     // heavy brow lines, slanting down toward the nose
     [[lx,1],[rx,-1]].forEach(([bx,dir])=>{
       out+=`<path d="${roughLine(bx-12,browY-3*dir,bx+12,browY+3*dir,rng,2)}" stroke="${ink}" stroke-width="2.5" fill="none"/>`;
@@ -1378,7 +1437,7 @@ function liveMouth(markup, id, cx, cy, seed) {
   if (!markup) return markup;
   const r = mulberry32(seed), t = (v) => (+v).toFixed(2), mx = t(cx), my = t(cy + 46);
   const dur = t(2.4 + r() * 1.6), at = t(r() * 3), keys = '0;0.1;0.2;0.3;0.4;0.5;0.62;1';
-  const toothy = /grin|fangs|snarl|buck_tooth|stitched|tongue|drool/.test(id);
+  const toothy = /clenched|scream|sewn|grin|fangs|snarl|buck_tooth|stitched|tongue|drool/.test(id);
   const v = ['1 1']; for (let i = 0; i < 5; i++) v.push(i % 2 ? t(1 - r() * 0.04) + ' ' + t(toothy ? 0.82 + r() * 0.08 : 0.8 + r() * 0.1) : t(1.03 + r() * 0.05) + ' ' + t(toothy ? 1.12 + r() * 0.1 : 1.3 + r() * 0.35)); v.push('1 1', '1 1');
   const wob = toothy ? '' : '<animateTransform attributeName="transform" type="rotate" additive="sum" values="0;' + t(4 + r() * 3) + ';0;' + t(-(3 + r() * 3)) + ';0;0" keyTimes="0;0.15;0.3;0.45;0.62;1" dur="' + dur + 's" begin="-' + at + 's" repeatCount="indefinite"/>';
   return '<g transform="translate(' + mx + ' ' + my + ')"><g><animateTransform attributeName="transform" type="scale" values="' + v.join(';') + '" keyTimes="' + keys + '" dur="' + dur + 's" begin="-' + at + 's" repeatCount="indefinite"/>' + wob +
@@ -1388,7 +1447,34 @@ function liveMouth(markup, id, cx, cy, seed) {
 function mouthMarkup(style,cx,cy,ink,rng) {
   const my=cy+46;
   let out='';
-  if(style==='flat'){
+  const q2=(a,b,c,t)=>(1-t)*(1-t)*a+2*(1-t)*t*b+t*t*c, n1=(v)=>v.toFixed(1), dark='#0a0a0a', bone='#f4efe2';
+  if(style==='jagged_grin'){
+    // a wide crescent packed with pointed teeth, top and bottom set between each other
+    const W=28, up=(t)=>[cx-W+2*W*t, q2(my-9,my+9,my-9,t)], lo=(t)=>[cx-W+2*W*t, q2(my-9,my+31,my-9,t)], P=(a)=>n1(a[0])+','+n1(a[1]);
+    out+='<path d="M'+P(up(0))+' Q'+cx+','+(my+9)+' '+P(up(1))+' Q'+cx+','+(my+31)+' '+P(up(0))+' Z" fill="'+dark+'" stroke="'+ink+'" stroke-width="2.2" stroke-linejoin="round"/>';
+    const tooth=(edge,far,a,b,k)=>{ const m=(a+b)/2+(rng()-0.5)*0.02, x=edge(m), y=far(m); return 'M'+P(edge(a))+' L'+n1(x[0])+','+n1(x[1]+(y[1]-x[1])*k)+' L'+P(edge(b))+' Z '; };
+    let d=''; for(let i=0;i<7;i++) d+=tooth(up,lo,0.09+i*0.1171,0.09+(i+1)*0.1171,0.72); for(let i=0;i<6;i++) d+=tooth(lo,up,0.148+i*0.1171,0.148+(i+1)*0.1171,0.62);
+    out+='<path d="'+d+'" fill="'+bone+'" stroke="'+dark+'" stroke-width="0.8" stroke-linejoin="round"/>';
+  } else if(style==='clenched_teeth'){
+    // bared and biting down: two rows of points locked together, the corners dragged down
+    const W=25, n=8, top=(x)=>my-7+Math.pow(Math.abs(x)/W,2)*7, bot=(x)=>my+9+Math.pow(Math.abs(x)/W,2)*1;
+    const d='M'+n1(cx-W)+','+n1(my+2)+' Q'+n1(cx-W*0.6)+','+n1(my-7)+' '+cx+','+n1(my-7)+' Q'+n1(cx+W*0.6)+','+n1(my-7)+' '+n1(cx+W)+','+n1(my+2)+' L'+n1(cx+W-2)+','+n1(my+10)+' Q'+cx+','+n1(my+8)+' '+n1(cx-W+2)+','+n1(my+10)+' Z';
+    out+='<path d="'+d+'" fill="'+bone+'" stroke="'+ink+'" stroke-width="2.2" stroke-linejoin="round"/>';
+    let z='M'+n1(cx-W+1)+','+n1(my+5); for(let i=1;i<=n*2;i++){ const x=-W+1+i*(2*W-2)/(n*2); z+=' L'+n1(cx+x)+','+n1(i%2?top(x)+3.5:i===n*2?my+5:bot(x)-3); }
+    out+='<path d="'+z+'" stroke="'+dark+'" stroke-width="1.9" fill="none" stroke-linejoin="round"/>';
+  } else if(style==='scream'){
+    // stretched open, ringed with teeth
+    const Rx=14, Ry=15, y0=my+8, pt=(a,k)=>n1(cx+Math.cos(a)*Rx*k)+','+n1(y0+Math.sin(a)*Ry*k); let e='', d='';
+    for(let i=0;i<16;i++) e+=(i?' L':'M')+pt(Math.PI*2*i/16,0.96+rng()*0.09);
+    out+='<path d="'+e+' Z" fill="'+dark+'" stroke="'+ink+'" stroke-width="2.4" stroke-linejoin="round"/>';
+    for(const s of [-1,1]) for(let i=0;i<4;i++){ const a=s*Math.PI/2+(i-1.5)*0.5; d+='M'+pt(a-0.24,0.95)+' L'+pt(a+(rng()-0.5)*0.06,0.46+rng()*0.1)+' L'+pt(a+0.24,0.95)+' Z '; }
+    out+='<path d="'+d+'" fill="'+bone+'"/>';
+  } else if(style==='sewn_smile'){
+    // cut cheek to cheek and sewn shut with crossed thread
+    const W=29, y=(t)=>q2(my-10,my+17,my-10,t);
+    out+='<path d="M'+(cx-W)+','+(my-10)+' Q'+cx+','+(my+17)+' '+(cx+W)+','+(my-10)+' Q'+cx+','+(my+22)+' '+(cx-W)+','+(my-10)+' Z" fill="'+dark+'" stroke="'+ink+'" stroke-width="1.8" stroke-linejoin="round"/>';
+    for(let i=0;i<8;i++){ const t=0.09+i*0.117, x=cx-W+2*W*t, yy=y(t)+1.2, l=5+rng()*1.4, k=i%2?2.6:-2.6; out+='<path d="M'+n1(x-k)+','+n1(yy-l)+' L'+n1(x+k)+','+n1(yy+l)+'" stroke="'+ink+'" stroke-width="1.6" stroke-linecap="round"/>'; }
+  } else if(style==='flat'){
     out+=`<path d="${roughLine(cx-20,my,cx+20,my,rng,2)}" stroke="${ink}" stroke-width="2" fill="none"/>`;
   } else if(style==='grin'){
     out+=`<path d="M${(cx-24).toFixed(0)},${my} Q${cx},${(my+18).toFixed(0)} ${(cx+24).toFixed(0)},${my}" stroke="${ink}" stroke-width="2" fill="none"/>`;
@@ -2045,14 +2131,14 @@ function renderFromTraits(picks, index, seed, opts) {
   // brows: centred over each eye, a clear gap above the highest part of the eye (measured per eye style:
   // starburst / round / spiral / x ~12px above centre, large starburst ~16, hollow sockets ~20),
   // above the grey/dark socket ring when there is one, and above glasses frames (eyeR+4)
-  const eyeTop = eyeStyle.id === 'hollow_socket' ? 20 : eyeStyle.id === 'starburst_lg' ? 16 : 12;
+  const eyeTop = eyeStyle.id === 'hollow_socket' ? 20 : eyeStyle.id === 'void_stare' ? 18 : eyeStyle.id === 'starburst_lg' ? 16 : 12;
   const browY = eyeY - Math.max(Math.max(eyeTop, eyeR + 8) + 5, // eyeR+8: the soft glow ring around every eye
      needsClearing ? eyeR * 1.45 * 0.95 + 5 : 0, accessory.id === 'glasses' ? eyeR + 4 + 7 : 0);
   // sleepy pieces rest with the lid part way down when animated: the brow comes down with it, or it hangs far above
   const browDrop = animate && mm0.blink === 'heavy' && accessory.id !== 'glasses' ? Math.max(0, (eyeY - 15) - browY) : 0;
   if (hair.id==='bandana') svg = svg.slice(0, bandAt) + `<g clip-path="url(#hw${sid})">`+hairMarkup(hair.id, cx, cy, headRx, headRy, faceInk, mulberry32((seed??0)*100003+index+7), headEdge, false,
       { top: browY - (expression.id === 'goofy' ? 9 : expression.id === 'ecstatic' ? 7 : 5), reach: Math.max(cx - eyeL, eyeR2_pos - cx) + 12 })+'</g>' + svg.slice(bandAt);
-  { const brows = expressionMod(expression.id, eyeL, eyeR2_pos, eyeY, browY + browDrop, faceInk, mulberry32((seed??0)*100003+index+8));
+  { const brows = expressionMod(expression.id, eyeL, eyeR2_pos, eyeY, browY + browDrop, faceInk, mulberry32((seed??0)*100003+index+8), eyeStyle.id);
     const bl = animate && expression.id !== 'dead' ? liveBrows(brows, mulberry32((seed??0)*100003+index+4441), mm0.brow) : brows;
     svg += moment === 'gasp' ? '<g>' + momentAnim('translate', '0 0', '0 -7', mAt, 0.7) + bl + '</g>' : bl; }
   const glanceOn = animate && mm0.glance && expression.id !== 'dead';
@@ -2069,7 +2155,7 @@ function renderFromTraits(picks, index, seed, opts) {
   if (glanceOn) svg += '<g>' + liveGlance(mm0.glance, moodRng);
   if (eyeAnimOpts) Object.assign(eyeAnimOpts, { lidInk: faceInk, idp: 'bl' + sid });
   svg+=eyeEv(starburstEye(eyeL,eyeY,eyeR,eyeSpikes,eyeColor.hex,eyeColor.glow,mulberry32((seed??0)*100003+index+10),hollow,eyeStyle.id,faceInk,eyeAnimOpts), eyeL, true);
-  svg+=eyeEv(starburstEye(eyeR2_pos,eyeY,eyeR,eyeSpikes,eyeColor.hex,eyeColor.glow,mulberry32((seed??0)*100003+index+11),hollow,eyeStyle.id,faceInk,eyeAnimOpts), eyeR2_pos, false);
+  svg+=eyeEv(starburstEye(eyeR2_pos,eyeY,eyeR,eyeSpikes,eyeColor.hex,eyeColor.glow,mulberry32((seed??0)*100003+index+11),hollow,eyeStyle.id,faceInk,eyeAnimOpts,-1), eyeR2_pos, false);
   if (glanceOn) svg += '</g>';
   { const mm = mouthMarkup(mouth.id, cx, cy, faceInk, mulberry32((seed??0)*100003+index+12)); if (moment === 'yawn') svg += '<g>' + momentAnim(null, '1', '0', mAt, 1.1, 'opacity'); svg += animate && expression.id !== 'dead' ? liveMouth(mm, mouth.id, cx, cy, ((seed??0)*6271+index*151+41)>>>0) : mm; if (moment === 'yawn') svg += '</g>' + `<g opacity="0">${momentAnim(null, '0', '1', mAt, 1.1, 'opacity')}` /* the O starts at the usual mouth line, clear of a nose ring (cy+33) */ + `<ellipse cx="${cx}" cy="${cy + 53}" rx="8.5" ry="11" fill="#1d1216" stroke="${faceInk}" stroke-width="2.4"/>` + `<path d="M${cx - 4.5} ${cy + 59.5} Q${cx} ${cy + 55} ${cx + 4.5} ${cy + 59.5}" fill="none" stroke="#c96a72" stroke-width="2" stroke-linecap="round" opacity="0.85"/></g>`; }
   svg+=accessoryMarkup(accessory.id, cx, cy, eyeL, eyeR2_pos, eyeY, eyeR, /scar|tattoo/.test(accessory.id)?faceInk:ink, eyeColor.hex, mulberry32((seed??0)*100003+index+13), headRy, hair.id, isOneOfOne, background.bg, clothing.id, headPath, eyeStyle.id === 'hollow_socket' ? 24 : needsClearing ? eyeR * 1.45 : 0);
@@ -2194,6 +2280,32 @@ function pickPose(seed, index, lockIds) {
   const p = weightedPick(mulberry32((seed ?? 0) * 100003 + index + 271), lockedPool(live, lockIds));
   return p.retired ? TRAITS.pose.find(t => t.id === p.becomes) : p;
 }
+// The whole-face look (salt 641, its own stream). An evil or scary piece trades its eyes, mouth and brows for that
+// look's own; what the user locked, and a 1/1 signature, stay. The rest leans the same way: no dull black eyes, no
+// glasses or nose ring over the face, no sleepy lids, and evil often grows horns.
+function applyVibe(picks, seed, index, locks, signature, tier) {
+  const lk = locks || {}, set = (k) => !!(lk[k] && lk[k].length), r = mulberry32((seed ?? 0) * 100003 + index + 641);
+  const plain = signature || (tier === 'common' && !set('vibe'));
+  picks.vibe = plain ? TRAITS.vibe[0] : weightedPick(r, lockedPool(TRAITS.vibe, lk.vibe));
+  const look = picks.vibe.id; if (look === 'odd') return picks;
+  const own = (k) => { const x = r(), pool = TRAITS[k].filter(t => t.look === look); if (!set(k)) picks[k] = pool[Math.floor(x * pool.length)]; };
+  own('eyeStyle'); own('mouth'); own('expression');
+  const a = r(), b = r(), c = r(), to = (k, id) => { if (!set(k)) picks[k] = TRAITS[k].find(t => t.id === id); };
+  if (picks.eyeColor.id === 'black') to('eyeColor', a < 0.6 ? 'red' : 'orange');
+  if (look === 'evil' && b < 0.35) to('hair', 'horns');
+  if (c < 0.3) to('headFill', 'ink_black');
+  if (/^(glasses|nose_ring)$/.test(picks.accessory.id)) to('accessory', b < 0.5 ? 'scar' : 'none');
+  return picks;
+}
+// mood and moment for an evil or scary face: nothing sleepy or bashful, no yawn or wink across the new eyes and mouths
+function vibeMotion(picks, locks) {
+  const lk = locks || {}; if (!picks.vibe || picks.vibe.id === 'odd') return picks;
+  if (!(lk.mood && lk.mood.length) && /^(sleepy|shy)$/.test(picks.mood.id)) picks.mood = TRAITS.mood.find(t => t.id === (picks.vibe.id === 'evil' ? 'calm' : 'jittery'));
+  if (!(lk.moment && lk.moment.length) && /^(yawn|wink)$/.test(picks.moment.id)) picks.moment = TRAITS.moment.find(t => t.id === 'none');
+  return picks;
+}
+// the pools as they were before the looks: favorites saved then still open the same
+const TRAITS_BEFORE_VIBE = {}; for (const k of Object.keys(TRAITS)) if (k !== 'vibe') TRAITS_BEFORE_VIBE[k] = Array.isArray(TRAITS[k]) ? TRAITS[k].filter(t => !t.look) : TRAITS[k];
 function pickMood(seed, index, lockIds) {
   return weightedPick(mulberry32((seed ?? 0) * 100003 + index + 251), lockedPool(TRAITS.mood, lockIds));
 }
@@ -2272,7 +2384,7 @@ function pickAura(seed, index, isOneOfOne, rares, lockIds) {
   return weightedPick(r, regular);
 }
 // every trait key a piece carries, in display order
-const TRAIT_KEYS = ['background','headShape','headFill','hair','eyeColor','eyeStyle','mouth','clothing','scarfColor','scarfStyle','build','feature','accessory','expression','tag','inkStyle','aura','mood','moment','pose'];
+const TRAIT_KEYS = ['vibe','background','headShape','headFill','hair','eyeColor','eyeStyle','mouth','clothing','scarfColor','scarfStyle','build','feature','accessory','expression','tag','inkStyle','aura','mood','moment','pose'];
 // half-width and corner radius of the shoulders for each build (none of them as wide as the old,
 // squat 1.38x-head bust, so no build reads compressed)
 function buildDims(buildId, headRx) {
@@ -2308,6 +2420,7 @@ function generatePiece(index, seed, tier, opts) {
   // Non-1/1 pieces can never exactly reproduce a signature combo — if the
   // natural picks happen to land on one, expression mutates to break it.
   if (!isOneOfOne) picks = breakSignatureMatch(picks, rng, false);
+  picks = applyVibe(picks, seed, index, null, !!sigOverride, t);
   picks.tag = pickTag(seed, index, picks.accessory.id);
   picks.build = pickBuild(seed, index);
   picks.mouth = fixMouth(picks.mouth, seed, index);
@@ -2319,6 +2432,7 @@ function generatePiece(index, seed, tier, opts) {
   picks.aura = pickAura(seed, index, isOneOfOne, rareCount(picks));
   picks.mood = pickMood(seed, index);
   picks.moment = pickMoment(seed, index, picks.expression.id);
+  picks = vibeMotion(picks);
   picks.pose = pickPose(seed, index);
 
   const svg = renderFromTraits(picks, index, seed, { isOneOfOne });
@@ -2549,7 +2663,7 @@ const api = { characterName, generatePiece, generateBatch, TRAITS, TIER_FALLBACK
   ONE_OF_ONE_HEADFILL_WEIGHTS, pickOneOfOneHeadFill,
   ONE_OF_ONE_ONLY_EYE_COLORS, pickEyeColorForPiece,
   ONE_OF_ONE_ONLY_HAIR, pickHairForPiece,
-  pickFeature, fixAntennaHair, pickAura, pickScarfColor, pickScarfStyle, pickMood, pickMoment, pickPose, MOOD_MOTION, LOOP_SEC, rareCount, AURA_RARE_STACK, ONE_OF_ONE_ONLY_AURAS, ONE_OF_ONE_AURA_WEIGHTS, TRAIT_KEYS,
+  pickFeature, applyVibe, vibeMotion, TRAITS_BEFORE_VIBE, fixAntennaHair, pickAura, pickScarfColor, pickScarfStyle, pickMood, pickMoment, pickPose, MOOD_MOTION, LOOP_SEC, rareCount, AURA_RARE_STACK, ONE_OF_ONE_ONLY_AURAS, ONE_OF_ONE_AURA_WEIGHTS, TRAIT_KEYS,
   LIGHT_BACKGROUND_IDS, DARK_BACKGROUND_FALLBACK_IDS, resolveEyeBackgroundConflict,
   ONE_OF_ONE_SIGNATURE_COMBOS, SIGNATURE_TRAIT_KEYS, resolveSignatureCombo,
   maybeSignatureCombo, matchesAnySignature, breakSignatureMatch };
