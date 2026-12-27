@@ -966,6 +966,24 @@ function hairMarkup(style,cx,cy,headRx,headRy,ink,rand,edge,ears,brow) {
     // long loose hair: tapered locks drawn BEHIND the head, rooted under the scalp. Each follows the crown round to
     // the temple, then falls past the side of the head in its own lane, wavy, to a fine tip at its own length
     const per=lightInk?5:7, len=headRy*(1.02+rng()*0.22), lean=(rng()-0.5)*0.12;
+    if(brow){
+      // the front: a centre parting and two curtains lying on the forehead, so the hair grows out of the head. The
+      // hairline stays above the brows. Drawn on the face, over the head outline
+      const line=lightInk||brow.darkHead?brow.ink:'#ffffff', D=headRy*0.27;
+      const inset=(u)=>{ let d=D*(u<0.55?1-0.1*u:Math.max(0.1,0.945-(u-0.55)*0.85)); return d; };
+      for(const s of [-1,1]){
+        // how deep the hair may reach at each step, then smoothed so the hairline sweeps past the brows without a kink
+        const N=32, room=[]; for(let i=0;i<=N;i++){ const u=1.6*i/N, a=-Math.PI/2+lean+s*u; let d=inset(u); for(let q=0;q<14;q++){ const p=polar(a,E(a)-d); if(Math.abs(p[0]-cx)<brow.reach+3&&p[1]>brow.top-3) d*=0.88; else break; } room.push(d); }
+        const low=room.map((_,i)=>Math.min(...room.slice(Math.max(0,i-3),i+4))), deep=low.map((_,i)=>{ const w=low.slice(Math.max(0,i-3),i+4); return w.reduce((x,y)=>x+y,0)/w.length; });
+        const P=(u,k)=>{ const a=-Math.PI/2+lean+s*u, x=Math.max(0,Math.min(N,u/1.6*N)), i=Math.min(N-1,Math.floor(x)); return polar(a,E(a)-(deep[i]+(deep[i+1]-deep[i])*(x-i))*k); };
+        const run=(k,u0,u1)=>{ const q=[]; for(let i=0;i<=16;i++) q.push(pt(P(u0+(u1-u0)*i/16,k))); return q; };
+        const over=[]; for(let i=0;i<=20;i++){ const u=-0.05+1.65*i/20; over.push(pt(polar(-Math.PI/2+lean+s*u,E(-Math.PI/2+lean+s*u)+(3.2+3*Math.max(0,1-Math.abs(u)/0.3))*Math.min(1,(1.6-u)/0.35)))); }   // over the head outline, into the hair behind
+        out+='<path d="M'+over.join(' L')+' L'+run(1,1.6,0).join(' L')+' Z" fill="'+body+'"/>';
+        out+='<path d="M'+run(1,0,1.6).join(' L')+'" fill="none" stroke="'+(lightInk||brow.darkHead?brow.ink:ink)+'" stroke-width="'+(lightInk||brow.darkHead?1.1:1.4)+'" opacity="'+(lightInk||brow.darkHead?0.75:1)+'" stroke-linejoin="round"/>';
+        for(let j=0;j<4;j++){ const k=0.16+j*0.2+(rng()-0.5)*0.06, u0=0.05+rng()*0.06, u1=0.9+rng()*0.5; out+='<path d="M'+run(k,u0,u1).join(' L')+'" fill="none" stroke="'+line+'" stroke-width="0.9" opacity="'+(lightInk?0.7:0.42)+'" stroke-linecap="round"/>'; }
+      }
+      return out;
+    }
     for(const s of [-1,1]){
       const rim=(o,k0,k1)=>{ const q=[],n=14; for(let k=0;k<=n;k++){ const u=k0+(k1-k0)*k/n, a=-Math.PI/2+lean+s*u; q.push(pt(polar(a,E(a)+(typeof o==='number'?o:o(u))))); } return q; };
       const cap=rim((u)=>1+Math.min(1,Math.max(0,u)/0.5)*7.5*Math.min(1,(1.62-u)/0.2),-0.04,1.62);
@@ -1332,22 +1350,23 @@ function accessoryMarkup(style,cx,cy,eyeL,eyeR,eyeY,eyeR2,ink,eyeHex,rng,headRy,
 // ---------- face expression modifier ----------
 // Brows are centred over each eye (lx / rx) and sit on browY, a short fixed gap above the top of that eye style
 // (they used to sit at a fixed cx±30, off-centre on most heads, and well above the eyes).
-function expressionMod(expr,lx,rx,eyeY,browY,ink,rng,eyes) {
+function expressionMod(expr,lx,rx,eyeY,browY,ink,rng,eyes,band) {
   let out='';
   const f=(v)=>v.toFixed(0);
   if(expr==='wicked'){
-    // thick tapering brows driving down to the nose, with the frown they press between them
+    // thick tapering brows driving down to the nose, with a faint frown between them. Under a headband the outer tips tuck in
+    const tip=band===2?[-8,-3.5]:band?[-11,-5.5]:[-16,-10];   // 2: the narrow faceted head
     [[lx,1],[rx,-1]].forEach(([bx,s])=>{
       const p=(x,y)=>(bx+x*s).toFixed(1)+','+(browY+y).toFixed(1);
-      out+='<path d="M'+p(-16,-10)+' Q'+p(0,-7)+' '+p(13,1)+' L'+p(12,5)+' Q'+p(-2,-1.5)+' '+p(-16,-10)+' Z" fill="'+ink+'" stroke="'+ink+'" stroke-width="1.6" stroke-linejoin="round"/>';
+      out+='<path d="M'+p(...tip)+' Q'+p(0,band?-5:-7)+' '+p(13,1)+' L'+p(12,5)+' Q'+p(-2,-1.5)+' '+p(...tip)+' Z" fill="'+ink+'" stroke="'+ink+'" stroke-width="1.6" stroke-linejoin="round"/>';
     });
     const mx=(lx+rx)/2;
-    [-1,1].forEach((s)=>{ out+='<path d="M'+(mx+s*3).toFixed(1)+','+(browY-5).toFixed(1)+' q'+(-s*1.6)+',5 '+(s*0.6)+',9" stroke="'+ink+'" stroke-width="1.5" fill="none" stroke-linecap="round"/>'; });
+    [-1,1].forEach((s)=>{ out+='<path d="M'+(mx+s*2.2).toFixed(1)+','+(browY+0.5).toFixed(1)+' q'+(-s*0.8)+',2.5 '+(s*0.3)+',4.5" stroke="'+ink+'" stroke-width="1" fill="none" stroke-linecap="round" opacity="0.45"/>'; });
   } else if(expr==='haunted'){
     // jagged brows pressing down, broken by a notch, and sleepless creases under the eyes (not across blood)
     [[lx,1],[rx,-1]].forEach(([bx,s])=>{
       const p=(x,y)=>(bx+x*s).toFixed(1)+','+(browY+y).toFixed(1), q=(x,y)=>(bx+x*s).toFixed(1)+','+(eyeY+y).toFixed(1);
-      out+='<path d="M'+p(-14,-6)+' L'+p(-6,-7)+' L'+p(-3,-3)+' L'+p(1,-6)+' L'+p(12,3)+'" stroke="'+ink+'" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
+      out+='<path d="M'+(band===2?p(-9,-2.5):band?p(-11,-3):p(-14,-6))+' L'+p(-6,band?-5:-7)+' L'+p(-3,-3)+' L'+p(1,-6)+' L'+p(12,3)+'" stroke="'+ink+'" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
       if(eyes!=='bleeding') out+='<path d="M'+q(-12,20)+' Q'+q(-2,26)+' '+q(9,22)+'" stroke="'+ink+'" stroke-width="1.3" fill="none" stroke-linecap="round" opacity="0.7"/>';
     });
   } else if(expr==='menacing'){
@@ -2030,8 +2049,15 @@ function renderFromTraits(picks, index, seed, opts) {
   // dreads and every style that leaves from the edge of the head: the head itself trims the roots, none poke into the face
   const stringBush = hair.id === 'bush' && originalCut(mulberry32((seed??0)*100003+index+7)());   // the original bush starts on the forehead, so it is drawn on the face
   const hairBehind = /^(dreads|short_messy|long_wild|spiky|tentacles|bush|horns|horns_red)$/.test(hair.id) && !stringBush;
+  // gilded on a light scene: the bronze line colour made muddy brown hair, so the hair is black with gold strands
+  const goldHair = auraId === 'gilded' && lightBg;
+  const drawHair = (id, x, y, rx, ry, c, ...rest) => { if (!goldHair || id === 'bandana' || c !== ink) return hairMarkup(id, x, y, rx, ry, c, ...rest);
+    return hairMarkup(id, x, y, rx, ry, '#15120e', ...rest).replace(/stroke="#ffffff"([^>]*?) opacity="[\d.]+"/g, 'stroke="#e0b04a"$1 opacity="0.8"'); };
+  // the coloured glow line behind the head. Long hair hangs in front of it: drawn over the hair, it cut the hair off the head
+  const headGlow = `<path d="${headPath}" fill="none" stroke="${accent}" stroke-width="${(sw*3.2).toFixed(1)}" stroke-linejoin="round" opacity="0.75" transform="translate(-3.5 -2.5)"/>`;
+  if (hair.id === 'long_wild') svg += headGlow;
   if (hairBehind) { const dl = (m) => animate ? liveHair(m, hair.id, cx, cy, headRx, headRy, ((seed??0)*5813+index*197+29)>>>0) : m;
-    svg += lagWrap(dl(hairMarkup(hair.id, cx, cy, headRx, headRy, ink, mulberry32((seed??0)*100003+index+7), headEdgeFn(headPoly, cx, cy), featureId==='pointy_ears')), hairGain); }
+    svg += lagWrap(dl(drawHair(hair.id, cx, cy, headRx, headRy, ink, mulberry32((seed??0)*100003+index+7), headEdgeFn(headPoly, cx, cy), featureId==='pointy_ears')), hairGain); }
   if (featureId==='pointy_ears') {
     const er = mulberry32((seed??0)*100003+index+611), ey = eyeY + 4 + rj(er, 4);
     const flick = mulberry32(((seed??0)*7919+index*131+617)>>>0); // own stream: stills never change
@@ -2059,7 +2085,7 @@ function renderFromTraits(picks, index, seed, opts) {
       if (animate && hm) { const l = hm.lag(1.6, bx, by, Math.hypot(tx - bx, ty - by)); svg += l.open + one + l.close; } else svg += one;
     }
   }
-  svg+=`<path d="${headPath}" fill="none" stroke="${accent}" stroke-width="${(sw*3.2).toFixed(1)}" stroke-linejoin="round" opacity="0.75" transform="translate(-3.5 -2.5)"/>`;
+  if (hair.id !== 'long_wild') svg += headGlow;
   svg+=`<path d="${headPath}" fill="${lightBg?(toneSkin||'#FBF7EF'):'#151515'}"/>`;
   svg+=headFillMarkup(headFill.id, headPath, cx, cy, headRx, headRy, ink, mulberry32((seed??0)*100003+index+6));
   // rounded form shading that follows the head's own outline, and a small shadow cast by the nose
@@ -2088,8 +2114,8 @@ function renderFromTraits(picks, index, seed, opts) {
   const headEdge = headEdgeFn(headPoly, cx, cy);
   const bandAt = svg.length;   // a headband is slotted in here once the brows are placed, so it can sit clear of them
   if (hair.id==='bandana') {}
-  else if (!hairBehind) svg+=lagWrap(hairLive(hairMarkup(hair.id, cx, cy, headRx, headRy, ink, mulberry32((seed??0)*100003+index+7), headEdge, featureId==='pointy_ears')), hairGain);
-  if(faceInk!==ink && stringBush) /* the only style that starts on the face; the rest leave from its edge */ svg+=`<g clip-path="url(#hw${sid})">`+lagWrap(hairLive(hairMarkup(hair.id, cx, cy, headRx, headRy, faceInk, mulberry32((seed??0)*100003+index+7), headEdge, featureId==='pointy_ears')), hairGain)+'</g>';
+  else if (!hairBehind) svg+=lagWrap(hairLive(drawHair(hair.id, cx, cy, headRx, headRy, ink, mulberry32((seed??0)*100003+index+7), headEdge, featureId==='pointy_ears')), hairGain);
+  if(faceInk!==ink && stringBush) /* the only style that starts on the face; the rest leave from its edge */ svg+=`<g clip-path="url(#hw${sid})">`+lagWrap(hairLive(drawHair(hair.id, cx, cy, headRx, headRy, faceInk, mulberry32((seed??0)*100003+index+7), headEdge, featureId==='pointy_ears')), hairGain)+'</g>';
   svg+='</g>';
   const rngN=mulberry32((seed??0)*100003+index+9);
   const noseType=Math.floor(rngN()*3);
@@ -2136,10 +2162,12 @@ function renderFromTraits(picks, index, seed, opts) {
      needsClearing ? eyeR * 1.45 * 0.95 + 5 : 0, accessory.id === 'glasses' ? eyeR + 4 + 7 : 0);
   // sleepy pieces rest with the lid part way down when animated: the brow comes down with it, or it hangs far above
   const browDrop = animate && mm0.blink === 'heavy' && accessory.id !== 'glasses' ? Math.max(0, (eyeY - 15) - browY) : 0;
-  if (hair.id==='bandana') svg = svg.slice(0, bandAt) + `<g clip-path="url(#hw${sid})">`+hairMarkup(hair.id, cx, cy, headRx, headRy, faceInk, mulberry32((seed??0)*100003+index+7), headEdge, false,
-      { top: browY - (expression.id === 'goofy' ? 9 : expression.id === 'ecstatic' ? 7 : 5), reach: Math.max(cx - eyeL, eyeR2_pos - cx) + 12 })+'</g>' + svg.slice(bandAt);
-  { const brows = expressionMod(expression.id, eyeL, eyeR2_pos, eyeY, browY + browDrop, faceInk, mulberry32((seed??0)*100003+index+8), eyeStyle.id);
-    const bl = animate && expression.id !== 'dead' ? liveBrows(brows, mulberry32((seed??0)*100003+index+4441), mm0.brow) : brows;
+  if (hair.id==='bandana') svg = svg.slice(0, bandAt) + `<g clip-path="url(#hw${sid})">`+drawHair(hair.id, cx, cy, headRx, headRy, faceInk, mulberry32((seed??0)*100003+index+7), headEdge, false,
+      { top: browY - (expression.id === 'wicked' ? 15 : expression.id === 'haunted' ? 11 : expression.id === 'goofy' ? 9 : expression.id === 'ecstatic' ? 7 : 5), reach: Math.max(cx - eyeL, eyeR2_pos - cx) + 12 })+'</g>' + svg.slice(bandAt);
+  if (hair.id==='long_wild') svg = svg.slice(0, bandAt) + drawHair(hair.id, cx, cy, headRx, headRy, ink, mulberry32((seed??0)*100003+index+7), headEdge, false,
+      { top: browY - (expression.id === 'wicked' ? 11 : expression.id === 'haunted' ? 9 : expression.id === 'goofy' ? 10 : expression.id === 'ecstatic' ? 8 : 6), reach: Math.max(cx - eyeL, eyeR2_pos - cx) + 14, ink: faceInk, darkHead: faceInk !== ink }) + svg.slice(bandAt);
+  { const brows = expressionMod(expression.id, eyeL, eyeR2_pos, eyeY, browY + browDrop, faceInk, mulberry32((seed??0)*100003+index+8), eyeStyle.id, hair.id==='bandana' ? (headShape.id==='abstract' ? 2 : 1) : 0);
+    const bl = animate && expression.id !== 'dead' ? liveBrows(brows, mulberry32((seed??0)*100003+index+4441), hair.id==='bandana' && /^(wicked|haunted)$/.test(expression.id) ? Math.min(mm0.brow, 1.5) : mm0.brow) : brows;
     svg += moment === 'gasp' ? '<g>' + momentAnim('translate', '0 0', '0 -7', mAt, 0.7) + bl + '</g>' : bl; }
   const glanceOn = animate && mm0.glance && expression.id !== 'dead';
   // wink / yawn moments close the lid the same way as the blink (a wipe from the top, never a squash)
